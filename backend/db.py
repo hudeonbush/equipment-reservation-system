@@ -68,11 +68,20 @@ def now_str() -> str:
 
 def _make_engine(url: str) -> Engine:
     if not USE_PG:
-        return create_engine(f"sqlite:///{os.path.join(BASE_DIR, url)}", future=True)
+        return create_engine(
+            f"sqlite:///{os.path.join(BASE_DIR, url)}",
+            future=True, pool_pre_ping=True,
+        )
     # 显式指定 pg8000 驱动（requirements 仅装 pg8000；SQLAlchemy 默认会找 psycopg2）
     if url.startswith("postgresql://"):
         url = "postgresql+pg8000://" + url[len("postgresql://"):]
-    connect_args: dict = {}
+    # 网络健壮性：socket 操作超时，避免连接半开 / 协议错位时无限挂起；
+    # tcp_keepalive 探测失效连接，application_name 便于在 pg_stat_activity 识别来源
+    connect_args: dict = {
+        "timeout": 15,
+        "tcp_keepalive": True,
+        "application_name": "ers",
+    }
     if "supabase.co" in url or "sslmode" in url:
         try:
             # Supabase 数据库连接使用自签名证书（内部 CA），系统根证书验证会失败；
@@ -83,7 +92,16 @@ def _make_engine(url: str) -> Engine:
             connect_args["ssl_context"] = ctx
         except Exception:
             pass
-    return create_engine(url, future=True, pool_pre_ping=True, connect_args=connect_args)
+    return create_engine(
+        url, future=True, pool_pre_ping=True,
+        # 连接池健壮性：定期回收连接（防脏连接长期存活）、限制获取等待（防请求永久排队）；
+        # 免费实例内存有限，收紧连接规模
+        pool_recycle=180,
+        pool_timeout=10,
+        pool_size=3,
+        max_overflow=5,
+        connect_args=connect_args,
+    )
 
 
 # 本地：url 作为文件名；云端：两个引擎指向同一 Postgres（靠 schema 区分两张表集合）
