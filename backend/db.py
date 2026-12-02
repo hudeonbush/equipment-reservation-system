@@ -8,7 +8,7 @@
 
 设计要点：
   * 本地默认使用两个 SQLite 文件，开箱即用、可持久化到磁盘。
-  * 设置 DATABASE_URL（指向 Supabase 等托管 Postgres）后，自动切换到云端双 schema，
+  * 设置 DATABASE_URL（指向托管 PostgreSQL）后，自动切换到云端双 schema，
     数据持久化、不受部署回收影响（解决“每次更新要重新注册 / 只有模板数据”的问题）。
   * 管理员与预约人物理隔离：客户前台永远碰不到管理员账号；管理员审批的是 app 库里
     真实预约人的预约，而不是模板。
@@ -29,7 +29,7 @@ BASE_DIR = os.path.dirname(__file__)
 
 
 # ---------------------------------------------------------------------------
-# 配置解析：优先环境变量，其次本地 .env（发布到云端时把 Supabase 连接串放这里）
+# 配置解析：优先环境变量，其次本地 .env（发布到云端时把 PostgreSQL 连接串放这里）
 # ---------------------------------------------------------------------------
 def _load_dotenv() -> None:
     p = os.path.join(BASE_DIR, ".env")
@@ -70,21 +70,32 @@ def _make_engine(url: str) -> Engine:
     if not USE_PG:
         return create_engine(
             f"sqlite:///{os.path.join(BASE_DIR, url)}",
-            future=True, pool_pre_ping=True,
+            future=True,
+            pool_pre_ping=True,
+            pool_recycle=180,
+            pool_timeout=10,
+            pool_size=3,
         )
     # 显式指定 pg8000 驱动（requirements 仅装 pg8000；SQLAlchemy 默认会找 psycopg2）
     if url.startswith("postgresql://"):
         url = "postgresql+pg8000://" + url[len("postgresql://"):]
-    # 网络健壮性：socket 操作超时，避免连接半开 / 协议错位时无限挂起；
-    # tcp_keepalive 探测失效连接，application_name 便于在 pg_stat_activity 识别来源
+    # 托管库连接串常带 ?sslmode=require&channel_binding=require 等查询参数，SQLAlchemy 会把
+    # 它们原样交给驱动，而 pg8000 不认识这些关键字，连接时会直接抛 TypeError。这里先剥掉
+    # 查询串，只留下“需要 TLS”的判断，加密由 ssl_context 负责。
+    need_ssl = ("sslmode" in url or "supabase.co" in url
+                or "neon.tech" in url or "render.com" in url)
+    if "?" in url:
+        url = url.split("?", 1)[0]
+    # 连接池加固：托管平台（Render 等）会静默回收空闲连接，复用脏连接会让
+    # 多语句写事务（DELETE+INSERT）挂起约 30 秒；用定期回收 + socket 超时 +
+    # TCP keepalive + 有界池，避免脏连接与无限等待。
     connect_args: dict = {
-        "timeout": 15,
-        "tcp_keepalive": True,
-        "application_name": "ers",
+        "timeout": 15,          # pg8000 socket 读写超时（秒）
+        "tcp_keepalive": True,  # TCP keepalive，防止代理空闲断连
     }
-    if "supabase.co" in url or "sslmode" in url:
+    if need_ssl:
         try:
-            # Supabase 数据库连接使用自签名证书（内部 CA），系统根证书验证会失败；
+            # 部分托管数据库使用内部 CA / 自签名证书，系统根证书验证会失败；
             # 仍走 TLS 加密传输，仅跳过服务器证书校验（托管库地址固定，可接受）。
             ctx = ssl.create_default_context()
             ctx.check_hostname = False
@@ -93,13 +104,11 @@ def _make_engine(url: str) -> Engine:
         except Exception:
             pass
     return create_engine(
-        url, future=True, pool_pre_ping=True,
-        # 连接池健壮性：定期回收连接（防脏连接长期存活）、限制获取等待（防请求永久排队）；
-        # 免费实例内存有限，收紧连接规模
-        pool_recycle=180,
-        pool_timeout=10,
-        pool_size=3,
-        max_overflow=5,
+        url, future=True,
+        pool_pre_ping=True,
+        pool_recycle=180,   # 连接 180 秒后回收，避免复用被平台回收的脏连接
+        pool_timeout=10,    # 池中获取连接的超时（秒）
+        pool_size=3,        # 池大小，匹配免费档并发
         connect_args=connect_args,
     )
 

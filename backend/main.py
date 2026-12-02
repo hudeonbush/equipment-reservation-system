@@ -169,6 +169,12 @@ def _code_hash(code: str) -> str:
 class SendCodeIn(BaseModel):
     email: str
     purpose: str = "register"  # register 注册 / reset 找回密码
+    lang: str = "zh-CN"        # 邮件语言：zh-CN / zh-TW / en
+
+    @field_validator("lang")
+    @classmethod
+    def _l(cls, v):
+        return v if v in ("zh-CN", "zh-TW", "en") else "zh-CN"
 
     @field_validator("email")
     @classmethod
@@ -202,7 +208,7 @@ def send_code(body: SendCodeIn):
     code = mailer.gen_code()
     expires = (datetime.now() + timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M:%S")
     db.set_verify_code(email, body.purpose, _code_hash(code), expires)
-    sent = mailer.send_code(email, code, body.purpose)
+    sent = mailer.send_code(email, code, body.purpose, lang=body.lang)
     resp = {"ok": True, "message": "验证码已发送，10 分钟内有效", "dev_mode": not sent}
     if not sent:
         resp["dev_code"] = code  # 仅开发模式（未配置 SMTP）返回，便于本地联调
@@ -276,7 +282,7 @@ def forgot_password(body: SendCodeIn):
     code = mailer.gen_code()
     expires = (datetime.now() + timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M:%S")
     db.set_verify_code(body.email, "reset", _code_hash(code), expires)
-    sent = mailer.send_code(body.email, code, "reset")
+    sent = mailer.send_code(body.email, code, "reset", lang=body.lang)
     resp = {"ok": True, "message": "重置验证码已发送，10 分钟内有效", "dev_mode": not sent}
     if not sent:
         resp["dev_code"] = code

@@ -8,6 +8,13 @@ function showDash() {
   document.getElementById("adminDash").style.display = "block";
 }
 
+let currentAdmin = null;
+function renderWhoAdmin(me) {
+  if (!me) return;
+  currentAdmin = me;
+  document.getElementById("who").textContent = t("admin.who", { name: me.display_name || me.username });
+}
+
 // 启动：有有效管理员令牌则直接进入后台，否则显示独立登录框
 async function bootAdmin() {
   const token = getToken();
@@ -15,7 +22,7 @@ async function bootAdmin() {
     try {
       const me = await api("/api/me");
       if (me.role === "admin") {
-        document.getElementById("who").textContent = `${me.display_name || me.username}（管理员）`;
+        renderWhoAdmin(me);
         showDash();
         loadStats(); loadEquip(); loadReservations(); loadUsers(); loadRepairs(); loadNotices();
         return;
@@ -39,7 +46,7 @@ async function adminDoLogin(e) {
     });
     setAuth(data.token, data.user);
     msg.className = "msg ok";
-    msg.textContent = "登录成功，正在进入后台…";
+    msg.textContent = t("msg.loginSuccess");
     bootAdmin();
   } catch (err) {
     msg.className = "msg err";
@@ -49,7 +56,7 @@ async function adminDoLogin(e) {
 }
 
 function switchPanel(p) {
-  document.querySelectorAll(".tabs .tab").forEach((t) => t.classList.toggle("active", t.dataset.p === p));
+  document.querySelectorAll(".tabs .tab").forEach((tb) => tb.classList.toggle("active", tb.dataset.p === p));
   document.querySelectorAll(".panel").forEach((el) => el.classList.toggle("active", el.id === "p-" + p));
   if (p === "board") loadStats(true);
   if (p === "users") loadUsers();
@@ -65,7 +72,7 @@ async function loadStats(refreshBoard) {
   document.getElementById("stRes").textContent = s.total_reservations;
   document.getElementById("stPending").textContent = s.by_status.pending || 0;
   document.getElementById("stPendingUsers").textContent = s.pending_users || 0;
-  // 待处理报修角标（借鉴毕设待办提醒）
+  // 待处理报修角标
   const badge = document.getElementById("repairBadge");
   if (s.pending_repairs > 0) {
     badge.style.display = "inline-block";
@@ -82,19 +89,19 @@ async function loadEquip() {
   const status = document.getElementById("eqStatus").value;
   const list = await api(`/api/equipment?kw=${encodeURIComponent(kw)}&status=${status}`);
   const body = document.getElementById("equipBody");
-  if (!list.length) { body.innerHTML = `<tr><td colspan="8" class="empty">暂无设备</td></tr>`; return; }
+  if (!list.length) { body.innerHTML = `<tr><td colspan="8" class="empty">${t("empty.equipAdmin")}</td></tr>`; return; }
   body.innerHTML = list.map((e) => `
     <tr>
       <td>${e.id}</td>
       <td>${esc(e.name)}</td>
-      <td>${esc(e.category || "其他")}</td>
+      <td>${esc(e.category || t("common.other"))}</td>
       <td>${esc(e.model)}</td>
       <td>${esc(e.location)}</td>
       <td>${equipTag(e.status)}</td>
       <td>${esc(e.manager)}</td>
       <td>
-        <button class="btn sm" onclick="openEquipModal(${e.id})">编辑</button>
-        <button class="btn sm danger" onclick="deleteEquip(${e.id})">删除</button>
+        <button class="btn sm" onclick="openEquipModal(${e.id})">${t("btn.edit")}</button>
+        <button class="btn sm danger" onclick="deleteEquip(${e.id})">${t("btn.delete")}</button>
       </td>
     </tr>`).join("");
 }
@@ -106,7 +113,7 @@ function openEquipModal(id) {
     api(`/api/equipment`).then((list) => {
       const e = list.find((x) => x.id === id);
       if (!e) return;
-      document.getElementById("eqModalTitle").textContent = "编辑设备";
+      document.getElementById("eqModalTitle").textContent = t("equip.modalEdit");
       document.getElementById("eqId").value = e.id;
       document.getElementById("eqName").value = e.name;
       document.getElementById("eqCategory").value = e.category || "";
@@ -117,7 +124,7 @@ function openEquipModal(id) {
       document.getElementById("eqDesc").value = e.description || "";
     });
   } else {
-    document.getElementById("eqModalTitle").textContent = "新增设备";
+    document.getElementById("eqModalTitle").textContent = t("equip.modalNew");
     ["eqId", "eqName", "eqCategory", "eqModel", "eqLocation", "eqManager", "eqDesc"].forEach((i) => (document.getElementById(i).value = ""));
     document.getElementById("eqState").value = "available";
   }
@@ -129,7 +136,7 @@ async function saveEquip() {
   const id = document.getElementById("eqId").value;
   const payload = {
     name: document.getElementById("eqName").value.trim(),
-    category: document.getElementById("eqCategory").value.trim() || "其他",
+    category: document.getElementById("eqCategory").value.trim() || t("common.other"),
     model: document.getElementById("eqModel").value.trim(),
     location: document.getElementById("eqLocation").value.trim(),
     status: document.getElementById("eqState").value,
@@ -137,7 +144,7 @@ async function saveEquip() {
     description: document.getElementById("eqDesc").value.trim(),
   };
   const msg = document.getElementById("eqMsg");
-  if (!payload.name) { msg.className = "msg err"; msg.textContent = "设备名称必填"; return; }
+  if (!payload.name) { msg.className = "msg err"; msg.textContent = t("err.equipNameRequired"); return; }
   try {
     if (id) {
       await api(`/api/equipment/${id}`, { method: "PUT", body: JSON.stringify(payload) });
@@ -152,7 +159,7 @@ async function saveEquip() {
 }
 
 async function deleteEquip(id) {
-  if (!confirm(`确认删除设备 #${id}？`)) return;
+  if (!confirm(t("confirm.deleteEquip", { id: id }))) return;
   try {
     await api(`/api/equipment/${id}`, { method: "DELETE" });
     loadEquip(); loadStats();
@@ -165,19 +172,19 @@ async function loadReservations() {
   const status = document.getElementById("resStatus").value;
   const list = await api(`/api/reservations?kw=${encodeURIComponent(kw)}&status=${status}`);
   const body = document.getElementById("resBody");
-  if (!list.length) { body.innerHTML = `<tr><td colspan="9" class="empty">暂无预约</td></tr>`; return; }
+  if (!list.length) { body.innerHTML = `<tr><td colspan="9" class="empty">${t("empty.reservations")}</td></tr>`; return; }
   body.innerHTML = list.map((r) => {
     let acts = "-";
     if (r.status === "pending") {
-      acts = `<button class="btn sm primary" onclick="approve(${r.id})">通过</button>
-              <button class="btn sm danger" onclick="openRejModal(${r.id})">驳回</button>`;
+      acts = `<button class="btn sm primary" onclick="approve(${r.id})">${t("btn.approve")}</button>
+              <button class="btn sm danger" onclick="openRejModal(${r.id})">${t("btn.reject")}</button>`;
     } else if (r.status === "approved") {
-      acts = `<button class="btn sm" onclick="checkin(${r.id})">登录设备</button>
-              <button class="btn sm" onclick="complete(${r.id})">标记完成</button>
-              <button class="btn sm danger" onclick="cancel(${r.id})">取消</button>`;
+      acts = `<button class="btn sm" onclick="checkin(${r.id})">${t("btn.checkin")}</button>
+              <button class="btn sm" onclick="complete(${r.id})">${t("btn.complete")}</button>
+              <button class="btn sm danger" onclick="cancel(${r.id})">${t("btn.cancel")}</button>`;
     } else if (r.status === "in_use") {
-      acts = `<button class="btn sm primary" onclick="checkout(${r.id})">结束使用</button>
-              <button class="btn sm danger" onclick="cancel(${r.id})">取消</button>`;
+      acts = `<button class="btn sm primary" onclick="checkout(${r.id})">${t("btn.checkout")}</button>
+              <button class="btn sm danger" onclick="cancel(${r.id})">${t("btn.cancel")}</button>`;
     }
     return `<tr>
       <td>${r.id}</td>
@@ -193,30 +200,30 @@ async function loadReservations() {
   }).join("");
 }
 
-// 账号管理（借鉴佰能「用户管理」）
+// 账号管理
 async function loadUsers() {
   const kw = document.getElementById("uKw").value.trim();
   const ut = document.getElementById("uType").value;
   const st = document.getElementById("uStatus").value;
   const list = await api(`/api/users?kw=${encodeURIComponent(kw)}&user_type=${ut}&status=${st}`);
   const body = document.getElementById("userBody");
-  if (!list.length) { body.innerHTML = `<tr><td colspan="9" class="empty">暂无用户</td></tr>`; return; }
+  if (!list.length) { body.innerHTML = `<tr><td colspan="9" class="empty">${t("empty.users")}</td></tr>`; return; }
   body.innerHTML = list.map((u) => {
     const org = u.user_type === "external"
       ? `${esc(u.org_name || "-")}${u.org_type ? "（" + esc(u.org_type) + "）" : ""}`
       : esc(u.department || "-");
     const idinfo = u.user_type === "external"
-      ? `导师：${esc(u.supervisor || "-")}`
-      : `学号：${esc(u.student_id || "-")}${u.supervisor ? " · 导师：" + esc(u.supervisor) : ""}`;
+      ? `${t("label.supervisor")}${esc(u.supervisor || "-")}`
+      : `${t("label.studentId")}${esc(u.student_id || "-")}${u.supervisor ? " · " + t("label.supervisor") + esc(u.supervisor) : ""}`;
     let acts = "-";
     if (u.status === "pending") {
-      acts = `<button class="btn sm primary" onclick="approveUser(${u.id})">激活</button>
-              <button class="btn sm danger" onclick="rejectUser(${u.id})">驳回</button>`;
+      acts = `<button class="btn sm primary" onclick="approveUser(${u.id})">${t("btn.activate")}</button>
+              <button class="btn sm danger" onclick="rejectUser(${u.id})">${t("btn.reject")}</button>`;
     } else {
       const toggle = u.status === "disabled"
-        ? `<button class="btn sm" onclick="toggleUser(${u.id})">启用</button>`
-        : `<button class="btn sm danger" onclick="toggleUser(${u.id})">禁用</button>`;
-      acts = `${toggle}<button class="btn sm" onclick="openPwdModal(${u.id}, '${esc(u.real_name || u.username)}')">重置密码</button>`;
+        ? `<button class="btn sm" onclick="toggleUser(${u.id})">${t("btn.enable")}</button>`
+        : `<button class="btn sm danger" onclick="toggleUser(${u.id})">${t("btn.disable")}</button>`;
+      acts = `${toggle}<button class="btn sm" onclick="openPwdModal(${u.id}, '${esc(u.real_name || u.username)}')">${t("btn.resetPwd")}</button>`;
     }
     return `<tr>
       <td>${u.id}</td>
@@ -239,7 +246,7 @@ async function approveUser(id) {
   } catch (err) { alert(err.message); }
 }
 async function rejectUser(id) {
-  if (!confirm(`确认驳回该用户的注册申请？驳回后该账号将无法登录。`)) return;
+  if (!confirm(t("confirm.rejectUser"))) return;
   try {
     await api(`/api/users/${id}/reject`, { method: "POST" });
     loadUsers(); loadStats();
@@ -261,7 +268,7 @@ function closePwdModal() { document.getElementById("pwdModal").classList.remove(
 async function confirmResetPwd() {
   const id = document.getElementById("pwdUid").value;
   const np = document.getElementById("pwdNew").value;
-  if (np.length < 6) { alert("新密码至少 6 位"); return; }
+  if (np.length < 6) { alert(t("err.pwdMin6")); return; }
   try {
     const r = await api(`/api/users/${id}/reset-password`, { method: "POST", body: JSON.stringify({ new_password: np }) });
     alert(r.message); closePwdModal();
@@ -291,27 +298,25 @@ async function complete(id) {
   catch (err) { alert(err.message); }
 }
 async function cancel(id) {
-  if (!confirm("确认取消该预约？")) return;
+  if (!confirm(t("confirm.cancelRes"))) return;
   try { await api(`/api/reservations/${id}/cancel`, { method: "POST" }); loadReservations(); loadStats(); }
   catch (err) { alert(err.message); }
 }
 async function checkin(id) {
-  if (!confirm("确认代预约人登录设备？")) return;
+  if (!confirm(t("confirm.checkin"))) return;
   try { await api(`/api/reservations/${id}/checkin`, { method: "POST" }); loadReservations(); loadStats(); }
   catch (err) { alert(err.message); }
 }
 async function checkout(id) {
-  if (!confirm("确认结束该设备使用？")) return;
+  if (!confirm(t("confirm.checkout"))) return;
   try { await api(`/api/reservations/${id}/checkout`, { method: "POST" }); loadReservations(); loadStats(); }
   catch (err) { alert(err.message); }
 }
 
-// 设备报修（借鉴毕设设备报障流程）
-const REPAIR_STATUS = { pending: "待处理", handling: "处理中", fixed: "已修复", closed: "已关闭" };
-
+// 设备报修
 function repairTag(s) {
   const cls = { pending: "warn", handling: "info", fixed: "ok", closed: "muted" }[s] || "muted";
-  return `<span class="tag ${cls}">${REPAIR_STATUS[s] || s}</span>`;
+  return `<span class="tag ${cls}">${t("repair_status." + s) || s}</span>`;
 }
 
 async function loadRepairs() {
@@ -320,11 +325,11 @@ async function loadRepairs() {
   const body = document.getElementById("repairAdminBody");
   const list = r.list || [];
   window._repairList = list; // 供处理弹窗读取设备名
-  if (!list.length) { body.innerHTML = `<tr><td colspan="7" class="empty">暂无报修记录</td></tr>`; return; }
+  if (!list.length) { body.innerHTML = `<tr><td colspan="7" class="empty">${t("empty.repairs")}</td></tr>`; return; }
   body.innerHTML = list.map((x) => {
     let acts = "-";
     if (x.status === "pending" || x.status === "handling") {
-      acts = `<button class="btn sm primary" onclick="openRpHandleModal(${x.id})">处理</button>`;
+      acts = `<button class="btn sm primary" onclick="openRpHandleModal(${x.id})">${t("btn.handle")}</button>`;
     }
     return `<tr>
       <td>${x.id}</td>
@@ -366,23 +371,23 @@ async function submitRpHandle(st) {
   }
 }
 
-// 通知公告（借鉴毕设公告模块）
+// 通知公告
 async function loadNotices() {
   // 管理员看全部（含停用）：先拉全部公告
   const r = await api(`/api/announcements`);
   const all = r.list || [];
   window._allNotices = all;
   const body = document.getElementById("noticeBody");
-  if (!all.length) { body.innerHTML = `<tr><td colspan="6" class="empty">暂无公告，点击右上角发布第一条</td></tr>`; return; }
+  if (!all.length) { body.innerHTML = `<tr><td colspan="6" class="empty">${t("empty.notice")}</td></tr>`; return; }
   body.innerHTML = all.map((a) => `<tr>
     <td>${a.id}</td>
     <td>${esc(a.title)}</td>
     <td>${esc(a.content || "-")}</td>
-    <td>${a.active ? `<span class="tag ok">展示中</span>` : `<span class="tag muted">已停用</span>`}</td>
+    <td>${a.active ? `<span class="tag ok">${t("notice.on")}</span>` : `<span class="tag muted">${t("notice.off")}</span>`}</td>
     <td>${esc(a.created_at)}</td>
     <td>
-      <button class="btn sm" onclick="toggleNotice(${a.id})">${a.active ? "停用" : "启用"}</button>
-      <button class="btn sm danger" onclick="deleteNotice(${a.id})">删除</button>
+      <button class="btn sm" onclick="toggleNotice(${a.id})">${a.active ? t("btn.disableNotice") : t("btn.enableNotice")}</button>
+      <button class="btn sm danger" onclick="deleteNotice(${a.id})">${t("btn.delete")}</button>
     </td>
   </tr>`).join("");
 }
@@ -398,7 +403,7 @@ function closeNoticeModal() { document.getElementById("noticeModal").classList.r
 async function saveNotice() {
   const title = document.getElementById("ntTitle").value.trim();
   const msg = document.getElementById("ntMsg");
-  if (!title) { msg.className = "msg err"; msg.textContent = "公告标题不能为空"; return; }
+  if (!title) { msg.className = "msg err"; msg.textContent = t("err.noticeTitle"); return; }
   try {
     await api("/api/announcements", {
       method: "POST",
@@ -418,7 +423,7 @@ async function toggleNotice(id) {
   } catch (err) { alert(err.message); }
 }
 async function deleteNotice(id) {
-  if (!confirm(`确认删除公告 #${id}？`)) return;
+  if (!confirm(t("confirm.deleteNotice", { id: id }))) return;
   try {
     await api(`/api/announcements/${id}`, { method: "DELETE" });
     loadNotices();
@@ -433,13 +438,13 @@ function renderBoard(s) {
       <div class="bar-row"><div class="name" title="${esc(x.name)}">${esc(x.name)}</div>
       <div class="bar-track"><div class="bar-fill" style="width:${(x.c / maxTop) * 100}%"></div></div>
       <div class="num">${x.c}</div></div>`).join("")
-    : `<div class="empty">暂无数据</div>`;
+    : `<div class="empty">${t("empty.board")}</div>`;
 
   const order = ["pending", "approved", "in_use", "rejected", "cancelled", "used"];
   const maxS = Math.max(1, ...order.map((k) => s.by_status[k] || 0));
   document.getElementById("statusDist").innerHTML = order.map((k) => {
     const c = s.by_status[k] || 0;
-    return `<div class="bar-row"><div class="name">${RES_STATUS[k]}</div>
+    return `<div class="bar-row"><div class="name">${t("res_status." + k)}</div>
       <div class="bar-track"><div class="bar-fill" style="width:${(c / maxS) * 100}%"></div></div>
       <div class="num">${c}</div></div>`;
   }).join("");
@@ -448,26 +453,35 @@ function renderBoard(s) {
   const maxE = Math.max(1, ...eqOrder.map((k) => s.equip_status[k] || 0));
   document.getElementById("equipDist").innerHTML = eqOrder.map((k) => {
     const c = s.equip_status[k] || 0;
-    return `<div class="bar-row"><div class="name">${EQUIP_STATUS[k]}</div>
+    return `<div class="bar-row"><div class="name">${t("equip_status." + k)}</div>
       <div class="bar-track"><div class="bar-fill" style="width:${(c / maxE) * 100}%"></div></div>
       <div class="num">${c}</div></div>`;
   }).join("");
 
   const rb = document.getElementById("recentBody");
-  if (!s.recent.length) { rb.innerHTML = `<tr><td colspan="5" class="empty">暂无预约</td></tr>`; return; }
+  if (!s.recent.length) { rb.innerHTML = `<tr><td colspan="5" class="empty">${t("empty.reservations")}</td></tr>`; return; }
   rb.innerHTML = s.recent.map((r) => `<tr>
     <td>${esc(r.equipment_name)}</td><td>${esc(r.user_name)}</td>
     <td>${userTypeTag(r.user_type)}</td>
     <td>${esc(r.start_time)} ~ ${esc(r.end_time)}</td><td>${resTag(r.status)}</td></tr>`).join("");
 
   const ib = document.getElementById("inUseBody");
-  if (!s.in_use.length) { ib.innerHTML = `<tr><td colspan="5" class="empty">当前没有设备在使用中</td></tr>`; return; }
+  if (!s.in_use.length) { ib.innerHTML = `<tr><td colspan="5" class="empty">${t("empty.inUse")}</td></tr>`; return; }
   ib.innerHTML = s.in_use.map((r) => `<tr>
     <td>${esc(r.equipment_name)}</td><td>${esc(r.user_name)}</td>
     <td>${userTypeTag(r.user_type)}</td>
     <td>${esc(r.checkin_at || "-")}</td>
     <td>${esc(r.start_time)} ~ ${esc(r.end_time)}</td></tr>`).join("");
 }
+
+// 语言切换后重刷全部面板，避免残留旧语言
+function refreshAfterLang() {
+  if (document.getElementById("adminDash").style.display === "none") return;
+  renderWhoAdmin(currentAdmin);
+  loadStats();
+  loadEquip(); loadReservations(); loadUsers(); loadRepairs(); loadNotices();
+}
+window.addEventListener("ers:langchange", refreshAfterLang);
 
 // 初始化
 bootAdmin();

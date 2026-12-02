@@ -1,15 +1,11 @@
-// 通用前端工具：鉴权、API 请求、状态映射
+// 通用前端工具：鉴权、API 请求、状态映射（文案由 i18n 字典提供）
 const TOKEN_KEY = "ers_token";
 const USER_KEY = "ers_user";
 
-const RES_STATUS = { pending: "待审核", approved: "已通过", in_use: "使用中", rejected: "已驳回", cancelled: "已取消", used: "已完成" };
 const RES_TAG = { pending: "orange", approved: "green", in_use: "inuse", rejected: "red", cancelled: "gray", used: "gray" };
-const EQUIP_STATUS = { available: "可用", maintenance: "维护中", disabled: "停用" };
 const EQUIP_TAG = { available: "green", maintenance: "orange", disabled: "red" };
 // 三角色账号体系：用户类型 + 账号状态（借鉴高校共享平台）
-const USER_TYPE = { internal: "校内用户", external: "校外用户" };
 const USER_TYPE_TAG = { internal: "green", external: "inuse" };
-const USER_STATUS = { active: "正常", pending: "待审核", rejected: "已驳回", disabled: "已禁用" };
 const USER_STATUS_TAG = { active: "green", pending: "orange", rejected: "red", disabled: "gray" };
 
 function getToken() { return localStorage.getItem(TOKEN_KEY); }
@@ -19,18 +15,18 @@ function clearAuth() { localStorage.removeItem(TOKEN_KEY); localStorage.removeIt
 
 async function api(path, opts = {}) {
   const headers = { "Content-Type": "application/json" };
-  const t = getToken();
-  if (t) headers["X-Auth-Token"] = t;
+  const token = getToken();
+  if (token) headers["X-Auth-Token"] = token;
   const res = await fetch(path, Object.assign({ headers }, opts));
   if (res.status === 401) {
     clearAuth();
     if (!location.pathname.endsWith("index.html") && location.pathname !== "/") {
       location.href = "/index.html";
     }
-    throw new Error("登录已过期，请重新登录");
+    throw new Error(t("err.sessionExpired"));
   }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.detail || "请求失败");
+  if (!res.ok) throw new Error(data.detail || t("err.requestFailed"));
   return data;
 }
 
@@ -58,14 +54,14 @@ function esc(s) {
 }
 
 function resTag(status) {
-  return `<span class="tag ${RES_TAG[status] || "gray"}">${RES_STATUS[status] || status}</span>`;
+  return `<span class="tag ${RES_TAG[status] || "gray"}">${t("res_status." + status) || status}</span>`;
 }
 function equipTag(status) {
-  return `<span class="tag ${EQUIP_TAG[status] || "gray"}">${EQUIP_STATUS[status] || status}</span>`;
+  return `<span class="tag ${EQUIP_TAG[status] || "gray"}">${t("equip_status." + status) || status}</span>`;
 }
-function userTypeTag(t) {
-  return `<span class="tag ${USER_TYPE_TAG[t] || "gray"}">${USER_TYPE[t] || t || "-"}</span>`;
+function userTypeTag(ut) {
+  return `<span class="tag ${USER_TYPE_TAG[ut] || "gray"}">${t("user_type." + ut) || ut || "-"}</span>`;
 }
 function userStatusTag(s) {
-  return `<span class="tag ${USER_STATUS_TAG[s] || "gray"}">${USER_STATUS[s] || s || "-"}</span>`;
+  return `<span class="tag ${USER_STATUS_TAG[s] || "gray"}">${t("user_status." + s) || s || "-"}</span>`;
 }

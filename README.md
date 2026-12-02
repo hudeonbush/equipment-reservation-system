@@ -29,13 +29,13 @@
 ### 邮箱验证与账号安全（v3 新增）
 - **注册必填邮箱验证码**：注册时输入邮箱 → 点「发送验证码」→ 邮件收到 6 位验证码 → 填码注册，验证码 10 分钟有效、一次性。
 - **忘记密码**：登录页「忘记密码？」→ 填注册邮箱 → 收重置验证码 → 设新密码。
-- **开发模式**：未配置 SMTP 时验证码不真发邮件，而是打印到服务端日志并在接口响应 `dev_code` 字段返回（仅本地联调用）；配置 SMTP 后即走真实邮件。
+- **三种发信通道**：Brevo HTTP API（走 HTTPS，云端推荐）> SMTP 直连（本地/自建）> 开发模式；两者都未配置时验证码不真发邮件，打印到服务端日志并在接口响应 `dev_code` 字段返回（仅本地联调用）。
 - 验证码在数据库中只存 SHA-256 哈希，邮箱已验证状态记录在 `users.email_verified`。
 
-### 云端部署与多人在线（v3 新增）
-- **账号数据存云端**：内置 Supabase（免费 PostgreSQL）支持，配置 `backend/.env` 的 `DATABASE_URL` 后，所有注册账号、预约、收藏均持久化到云端 Postgres，重启/重新发布不丢数据（详见 `SUPABASE_SETUP.md`）。
-- **多人可访问**：局域网共享 / WorkBuddy 发布 / ngrok / Render / **自有云服务器**（详见 `DEPLOY.md`、`SELF_HOSTING.md`——自有服务器方案含 systemd 开机自启 + Nginx 反向代理 + 免费 HTTPS 证书，正式对外部署首选）。
-- **邮箱验证上线**：在 `backend/.env` 配置 SMTP_* 后即启用真实邮件（QQ/163 邮箱授权码）。
+### 云端部署与多人在线
+- **数据持久化**：配置 `DATABASE_URL` 指向云端 PostgreSQL 后，所有账号、预约、收藏均持久化，重启/重新部署不丢数据；Render 免费档提供 Web Service + PostgreSQL 一条龙。
+- **零费用邮件**：Render 免费档封禁出站 SMTP 端口（25/465/587），云端发信改用 Brevo HTTP API（HTTPS 443，免费 300 封/天，验证发件邮箱即可，无需域名）。
+- 完整步骤见 `部署与配置说明.md`，测试账号见 `测试账号清单.md`。
 
 ### 设备全生命周期管理（v4 新增，借鉴 Spring Boot 毕设案例）
 - **设备分类**：设备按类别（显微镜/离心机/光谱仪…）分组管理，用户端可按分类筛选。
@@ -54,7 +54,7 @@
 ---
 
 ## 技术栈
-- 后端：**FastAPI** + **SQLite**（标准库 `sqlite3`，零配置数据库；可选 PostgreSQL/Supabase）
+- 后端：**FastAPI** + **SQLAlchemy**；本地默认 **SQLite**（零配置），云端切换 **PostgreSQL**
 - 前端：原生 HTML/CSS/JS（**无 CDN 依赖，离线可运行**）
 - 运行：**uvicorn**（已装入项目内 `venv`）
 
@@ -63,10 +63,10 @@
 ## 默认账号
 | 角色 | 用户名 | 密码 |
 |------|--------|------|
-| 管理员 | `admin` | 首次启动自动生成，见 `backend/ADMIN_PASSWORD.txt` |
+| 管理员 | `admin` | 由环境变量 `ADMIN_PASSWORD` 控制，未设置时随机生成 |
 
 > 预约人可在登录页自助注册（校内即时生效；校外需管理员审核）。
-> 管理员密码如需固定，可在启动前设置环境变量 `ADMIN_PASSWORD=xxx`（仅首次建库生效）。
+> 设置 `ADMIN_PASSWORD` 后，每次启动都会把管理员密码幂等同步为该值，账号已存在也会更新。
 
 ---
 
@@ -98,11 +98,9 @@ equipment-reservation-system/
 ├── backend/
 │   ├── main.py              # FastAPI 应用：所有 /api 接口 + 托管前端
 │   ├── db.py                # 建表、迁移、种子数据、连接
+│   ├── mailer.py            # Brevo / SMTP / 开发模式三通道邮件
 │   ├── requirements.txt
-│   ├── smoketest.py         # 端到端冒烟测试（基础功能）
-│   ├── smoketest_v2.py      # 端到端冒烟测试（三角色账号/收藏/审核）
-│   ├── cleanup_test_data.py # 清理冒烟测试产生的测试数据
-│   └── venv/                # 虚拟环境（含 fastapi/uvicorn）
+│   └── .env.example         # 配置模板
 ├── frontend/
 │   ├── index.html           # 登录 / 注册（校内·校外）
 │   ├── admin.html           # 管理员后台（含账号管理）
@@ -119,7 +117,7 @@ equipment-reservation-system/
 ## 主要 API
 | 方法 | 路径 | 说明 | 权限 |
 |------|------|------|------|
-| POST | `/api/send-code` | 发送邮箱验证码（purpose=register/reset；未配 SMTP 返回 dev_code） | 公开 |
+| POST | `/api/send-code` | 发送邮箱验证码（purpose=register/reset；未配置发信通道或发送失败时返回 dev_code） | 公开 |
 | POST | `/api/register` | 注册预约人（必填 email + email_code，校内 active / 校外 pending） | 公开 |
 | POST | `/api/login` | 预约人登录（校验账号状态） | 公开 |
 | POST | `/api/admin/login` | 管理员登录（独立账号库） | 公开 |
@@ -183,5 +181,5 @@ equipment-reservation-system/
 ## 说明与可扩展点
 - 密码采用固定盐 SHA256 演示方案，生产环境请替换为 `bcrypt`/`argon2` 并启用随机盐。
 - 前端零外部依赖，可直接替换为 Vue/React 等框架而不动后端。
-- 如需对接参考项目的 MySQL/PostgreSQL，只需把 `db.py` 的 SQLite 连接替换为对应驱动，SQL 基本兼容（已内置 Supabase Postgres 双 schema 支持）。
-- 冒烟测试：先启动服务，再运行 `venv\Scripts\python.exe smoketest_v2.py`（测试后可用 `cleanup_test_data.py` 清理测试数据）。
+- 云端 PostgreSQL 已内置双 schema 支持（admin / app），设置 `DATABASE_URL` 即自动切换，SQL 与本地 SQLite 兼容。
+- 邮件能力集中在 `mailer.py`，新增其他 HTTP 邮件服务时按现有 Brevo 通道扩展即可。

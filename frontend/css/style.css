@@ -32,6 +32,17 @@ a { color: var(--brand); text-decoration: none; }
 .topbar .logo span { color: var(--ink); }
 .topbar .spacer { flex: 1; }
 .topbar .who { color: var(--muted); margin-right: 14px; }
+
+/* 语言切换 */
+.lang-switch {
+  border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+  padding: 6px 10px; border-radius: 8px; font-size: 13px; cursor: pointer; outline: none;
+  line-height: 1;
+}
+.lang-switch:hover { border-color: var(--brand); color: var(--brand); }
+.lang-switch:focus { border-color: var(--brand); }
+.topbar .lang-switch { margin-right: 14px; }
+.lang-fixed { position: fixed; top: 16px; right: 18px; z-index: 60; }
 .btn {
   border: 1px solid var(--line); background: var(--panel); color: var(--ink);
   padding: 7px 14px; border-radius: 8px; cursor: pointer; font-size: 13px;

@@ -2,12 +2,15 @@
 let user = requireAuth();
 let favIds = new Set(); // 收藏的设备 id 集合
 
+function renderWho() {
+  if (!user) return;
+  const typeName = t("user_type." + user.user_type) || "";
+  document.getElementById("who").textContent = t("who.wrap", { name: user.real_name || user.username, type: typeName });
+}
+
 if (user) {
   if (user.role === "admin") { location.href = "/admin.html"; }
-  else {
-    const typeName = USER_TYPE[user.user_type] || "";
-    document.getElementById("who").textContent = `${user.real_name || user.username}（${typeName}）`;
-  }
+  else { renderWho(); }
 }
 
 function switchPanel(p) {
@@ -18,7 +21,7 @@ function switchPanel(p) {
   if (p === "repairs") loadMyRepairs();
 }
 
-// 通知公告（借鉴毕设公告模块）
+// 通知公告
 async function loadAnnouncements() {
   try {
     const r = await api("/api/announcements");
@@ -31,17 +34,17 @@ async function loadAnnouncements() {
   } catch (e) { /* 无公告不展示 */ }
 }
 
-// 设备分类筛选（借鉴毕设设备类别管理）
+// 设备分类筛选
 async function loadCats() {
   try {
     const r = await api("/api/equipment-categories");
     const sel = document.getElementById("bCat");
-    sel.innerHTML = `<option value="">全部分类</option>` +
+    sel.innerHTML = `<option value="">${t("filter.allCat")}</option>` +
       (r.categories || []).map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
   } catch (e) { /* 分类加载失败不阻塞 */ }
 }
 
-// 收藏状态（借鉴佰能「设备收藏」）
+// 收藏状态
 async function loadFavIds() {
   try {
     const r = await api("/api/favorites");
@@ -67,7 +70,7 @@ async function toggleFav(eid, ev) {
 
 function favBtn(eid) {
   const on = favIds.has(eid);
-  return `<button class="fav ${on ? "on" : ""}" title="${on ? "取消收藏" : "收藏设备"}" onclick="toggleFav(${eid}, event)">${on ? "♥" : "♡"}</button>`;
+  return `<button class="fav ${on ? "on" : ""}" title="${on ? t("fav.titleOn") : t("fav.titleOff")}" onclick="toggleFav(${eid}, event)">${on ? "♥" : "♡"}</button>`;
 }
 
 function renderEquipTable(list, bodyId, emptyText) {
@@ -76,12 +79,12 @@ function renderEquipTable(list, bodyId, emptyText) {
   body.innerHTML = list.map((e) => {
     const canBook = e.status === "available";
     const btn = canBook
-      ? `<button class="btn sm primary" onclick="openResModal(${e.id}, '${esc(e.name)}')">预约</button>`
-      : `<span class="tag ${EQUIP_TAG[e.status]}">${EQUIP_STATUS[e.status]}</span>`;
+      ? `<button class="btn sm primary" onclick="openResModal(${e.id}, '${esc(e.name)}')">${t("btn.book")}</button>`
+      : `<span class="tag ${EQUIP_TAG[e.status]}">${t("equip_status." + e.status)}</span>`;
     return `<tr>
       <td>${favBtn(e.id)}</td>
       <td><a href="javascript:void(0)" onclick="openEquipDetail(${e.id})">${esc(e.name)}</a></td>
-      <td>${esc(e.category || "其他")}</td>
+      <td>${esc(e.category || t("common.other"))}</td>
       <td>${esc(e.model)}</td>
       <td>${esc(e.location)}</td>
       <td>${equipTag(e.status)}</td>
@@ -92,22 +95,22 @@ function renderEquipTable(list, bodyId, emptyText) {
   }).join("");
 }
 
-// 设备详情（借鉴 NEMO Tool Details：基本信息 + 排期 + 使用历史）
+// 设备详情：基本信息 + 排期 + 使用历史
 let curDetail = null; // 当前查看的设备（供报修）
 async function openEquipDetail(id) {
   const d = await api(`/api/equipment/${id}`);
   curDetail = d;
   document.getElementById("detailName").textContent = d.name;
   document.getElementById("detailInfo").innerHTML = `
-    <div class="d-item"><span class="d-k">分类</span><span class="d-v">${esc(d.category || "其他")}</span></div>
-    <div class="d-item"><span class="d-k">型号</span><span class="d-v">${esc(d.model || "-")}</span></div>
-    <div class="d-item"><span class="d-k">位置</span><span class="d-v">${esc(d.location || "-")}</span></div>
-    <div class="d-item"><span class="d-k">状态</span><span class="d-v">${equipTag(d.status)}</span></div>
-    <div class="d-item"><span class="d-k">负责人</span><span class="d-v">${esc(d.manager || "-")}</span></div>
-    <div class="d-item full"><span class="d-k">描述</span><span class="d-v">${esc(d.description || "-")}</span></div>`;
+    <div class="d-item"><span class="d-k">${t("col.category")}</span><span class="d-v">${esc(d.category || t("common.other"))}</span></div>
+    <div class="d-item"><span class="d-k">${t("col.model")}</span><span class="d-v">${esc(d.model || "-")}</span></div>
+    <div class="d-item"><span class="d-k">${t("col.location")}</span><span class="d-v">${esc(d.location || "-")}</span></div>
+    <div class="d-item"><span class="d-k">${t("col.status")}</span><span class="d-v">${equipTag(d.status)}</span></div>
+    <div class="d-item"><span class="d-k">${t("col.manager")}</span><span class="d-v">${esc(d.manager || "-")}</span></div>
+    <div class="d-item full"><span class="d-k">${t("col.desc")}</span><span class="d-v">${esc(d.description || "-")}</span></div>`;
   const sch = document.getElementById("detailSchedule");
   if (!d.schedule.length) {
-    sch.innerHTML = `<div class="empty">未来暂无占用时段</div>`;
+    sch.innerHTML = `<div class="empty">${t("empty.noSchedule")}</div>`;
   } else {
     sch.innerHTML = d.schedule.map((r) => `
       <div class="s-row ${r.status === "in_use" ? "busy" : ""}">
@@ -117,7 +120,7 @@ async function openEquipDetail(id) {
   }
   const hist = document.getElementById("detailHistory");
   if (!d.usage_history.length) {
-    hist.innerHTML = `<div class="empty">暂无使用记录</div>`;
+    hist.innerHTML = `<div class="empty">${t("empty.noHistory")}</div>`;
   } else {
     hist.innerHTML = d.usage_history.map((r) => `
       <div class="s-row">
@@ -129,16 +132,16 @@ async function openEquipDetail(id) {
 }
 function closeDetailModal() { document.getElementById("detailModal").classList.remove("show"); }
 
-// 设备排期加载（预约冲突可视化，借鉴 NEMO 日历 / 佰能排期查看）
+// 设备排期加载（预约冲突可视化）
 async function loadSchedule(eid) {
   const box = document.getElementById("scheduleList");
   const hint = document.getElementById("scheduleHint");
-  box.innerHTML = `<div class="empty">加载排期中…</div>`;
+  box.innerHTML = `<div class="empty">${t("schedule.loading")}</div>`;
   try {
     const d = await api(`/api/equipment/${eid}`);
-    hint.textContent = `（未来 ${d.schedule.length} 个时段已被占用，请避开）`;
+    hint.textContent = t("schedule.hint", { n: d.schedule.length });
     if (!d.schedule.length) {
-      box.innerHTML = `<div class="empty">未来暂无占用，可自由预约</div>`;
+      box.innerHTML = `<div class="empty">${t("schedule.free")}</div>`;
       return;
     }
     box.innerHTML = d.schedule.map((r) => `
@@ -147,7 +150,7 @@ async function loadSchedule(eid) {
         <span>${esc(r.user_name)}</span>${resTag(r.status)}
       </div>`).join("");
   } catch (err) {
-    box.innerHTML = `<div class="empty">排期加载失败</div>`;
+    box.innerHTML = `<div class="empty">${t("schedule.fail")}</div>`;
   }
 }
 
@@ -157,14 +160,14 @@ async function loadEquip() {
   const status = document.getElementById("bStatus").value;
   const category = document.getElementById("bCat").value;
   const list = await api(`/api/equipment?kw=${encodeURIComponent(kw)}&status=${status}&category=${encodeURIComponent(category)}`);
-  renderEquipTable(list, "browseBody", "未找到设备");
+  renderEquipTable(list, "browseBody", t("empty.equipment"));
 }
 
 // 我的收藏
 async function loadFavorites() {
   const list = await api(`/api/equipment`);
   const favs = list.filter((e) => favIds.has(e.id));
-  renderEquipTable(favs, "favBody", "还没有收藏设备，去设备查询页点 ♥ 收藏吧");
+  renderEquipTable(favs, "favBody", t("empty.favorites"));
 }
 
 // 预约弹窗
@@ -190,7 +193,7 @@ async function submitRes() {
     purpose: document.getElementById("resPurpose").value.trim(),
   };
   const msg = document.getElementById("resMsg");
-  if (!payload.start_time || !payload.end_time) { msg.className = "msg err"; msg.textContent = "请选择起止时间"; return; }
+  if (!payload.start_time || !payload.end_time) { msg.className = "msg err"; msg.textContent = t("err.timeRequired"); return; }
   try {
     const r = await api("/api/reservations", { method: "POST", body: JSON.stringify(payload) });
     closeResModal();
@@ -201,13 +204,13 @@ async function submitRes() {
   }
 }
 
-// 我的预约（分类视图，借鉴佰能「预约记录/使用记录/申请记录」）
+// 我的预约（分类视图）
 let mineCat = ""; // '' 全部 | active 进行中 | history 历史
 
 function pickMineCat(v) {
   mineCat = v;
-  document.querySelectorAll(".sub-tabs .sub-tab").forEach((t) =>
-    t.classList.toggle("active", t.dataset.v === v));
+  document.querySelectorAll(".sub-tabs .sub-tab").forEach((tb) =>
+    tb.classList.toggle("active", tb.dataset.v === v));
   loadMine();
 }
 
@@ -222,17 +225,17 @@ async function loadMine() {
     list = list.filter((r) => ["rejected", "cancelled", "used"].includes(r.status));
   }
   const body = document.getElementById("mineBody");
-  if (!list.length) { body.innerHTML = `<tr><td colspan="7" class="empty">暂无预约</td></tr>`; return; }
+  if (!list.length) { body.innerHTML = `<tr><td colspan="7" class="empty">${t("empty.reservations")}</td></tr>`; return; }
   body.innerHTML = list.map((r) => {
     let btn = "-";
     if (r.status === "pending" || r.status === "approved" || r.status === "in_use") {
       const login = r.status === "approved"
-        ? `<button class="btn sm primary" onclick="checkin(${r.id})">登录设备</button>`
+        ? `<button class="btn sm primary" onclick="checkin(${r.id})">${t("btn.checkin")}</button>`
         : "";
       const finish = r.status === "in_use"
-        ? `<button class="btn sm primary" onclick="checkout(${r.id})">结束使用</button>`
+        ? `<button class="btn sm primary" onclick="checkout(${r.id})">${t("btn.checkout")}</button>`
         : "";
-      btn = login + finish + `<button class="btn sm danger" onclick="cancelMine(${r.id})">取消</button>`;
+      btn = login + finish + `<button class="btn sm danger" onclick="cancelMine(${r.id})">${t("btn.cancel")}</button>`;
     }
     return `<tr>
       <td>${r.id}</td>
@@ -247,12 +250,12 @@ async function loadMine() {
 }
 
 async function cancelMine(id) {
-  if (!confirm("确认取消该预约？")) return;
+  if (!confirm(t("confirm.cancelRes"))) return;
   try { await api(`/api/reservations/${id}/cancel`, { method: "POST" }); loadMine(); }
   catch (err) { alert(err.message); }
 }
 
-// 设备报修（借鉴毕设设备报障流程）
+// 设备报修
 function openRepairModal() {
   if (!curDetail) return;
   document.getElementById("repairEqId").value = curDetail.id;
@@ -266,7 +269,7 @@ function closeRepairModal() { document.getElementById("repairModal").classList.r
 async function submitRepair() {
   const issue = document.getElementById("repairIssue").value.trim();
   const msg = document.getElementById("repairMsg");
-  if (!issue) { msg.className = "msg err"; msg.textContent = "请填写故障描述"; return; }
+  if (!issue) { msg.className = "msg err"; msg.textContent = t("err.issueRequired"); return; }
   try {
     const r = await api("/api/repairs", {
       method: "POST",
@@ -280,18 +283,16 @@ async function submitRepair() {
   }
 }
 
-const REPAIR_STATUS = { pending: "待处理", handling: "处理中", fixed: "已修复", closed: "已关闭" };
-
 function repairTag(s) {
   const cls = { pending: "warn", handling: "info", fixed: "ok", closed: "muted" }[s] || "muted";
-  return `<span class="tag ${cls}">${REPAIR_STATUS[s] || s}</span>`;
+  return `<span class="tag ${cls}">${t("repair_status." + s) || s}</span>`;
 }
 
 async function loadMyRepairs() {
   const r = await api("/api/repairs");
   const body = document.getElementById("repairBody");
   const list = r.list || [];
-  if (!list.length) { body.innerHTML = `<tr><td colspan="7" class="empty">暂无报修记录</td></tr>`; return; }
+  if (!list.length) { body.innerHTML = `<tr><td colspan="7" class="empty">${t("empty.repairs")}</td></tr>`; return; }
   body.innerHTML = list.map((x) => `<tr>
     <td>${x.id}</td>
     <td>${esc(x.equipment_name)}</td>
@@ -302,6 +303,18 @@ async function loadMyRepairs() {
     <td>${esc(x.created_at)}</td>
   </tr>`).join("");
 }
+
+// 语言切换后重刷全部列表，避免其它面板残留旧语言
+function refreshAfterLang() {
+  renderWho();
+  loadAnnouncements();
+  loadCats();
+  loadEquip();
+  loadFavorites();
+  loadMine();
+  loadMyRepairs();
+}
+window.addEventListener("ers:langchange", refreshAfterLang);
 
 // 启动：公告 + 分类 + 收藏状态 + 设备列表
 loadAnnouncements();
