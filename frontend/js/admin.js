@@ -12,7 +12,7 @@ let currentAdmin = null;
 function renderWhoAdmin(me) {
   if (!me) return;
   currentAdmin = me;
-  document.getElementById("who").textContent = t("admin.who", { name: me.display_name || me.username });
+  document.getElementById("who").textContent = t("admin.who", { name: me.username });
 }
 
 // 启动：有有效管理员令牌则直接进入后台，否则显示独立登录框
@@ -62,6 +62,7 @@ function switchPanel(p) {
   document.querySelectorAll(".tabs .tab").forEach((tb) => tb.classList.toggle("active", tb.dataset.p === p));
   document.querySelectorAll(".panel").forEach((el) => el.classList.toggle("active", el.id === "p-" + p));
   if (p === "board") loadStats(true);
+  if (p === "approve") loadReservations();
   if (p === "users") loadUsers();
   if (p === "repairs") loadRepairs();
   if (p === "notice") loadNotices();
@@ -82,6 +83,13 @@ async function loadStats(refreshBoard) {
     badge.textContent = s.pending_repairs;
   } else {
     badge.style.display = "none";
+  }
+  // 待审核预约角标
+  const resBadge = document.getElementById("resBadge");
+  if (resBadge) {
+    const n = s.by_status.pending || 0;
+    resBadge.style.display = n > 0 ? "inline-block" : "none";
+    resBadge.textContent = n;
   }
   if (refreshBoard) renderBoard(s);
 }

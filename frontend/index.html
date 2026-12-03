@@ -156,7 +156,7 @@
   <script>
     let loginRole = "user";
 
-    function pickLoginRole(r) {
+    function pickLoginRole(r, quiet) {
       loginRole = r;
       const adminMode = r === "admin";
       document.querySelectorAll("#loginRoleSeg .seg-item").forEach((e) =>
@@ -167,9 +167,22 @@
       if (forgot) forgot.style.display = adminMode ? "none" : "";
       const btn = document.querySelector("#loginForm .btn.primary");
       if (btn) btn.textContent = adminMode ? t("auth.adminLoginBtn") : t("auth.loginBtn");
-      document.getElementById("loginMsg").className = "msg";
-      if (adminMode) switchTab("login");
+      if (!quiet) {
+        document.getElementById("loginMsg").className = "msg";
+        if (adminMode) switchTab("login");
+      }
     }
+
+    // 切换语言后重放当前状态：身份按钮文案、注册类型提示、验证码倒计时
+    window.addEventListener("ers:langchange", function () {
+      pickLoginRole(loginRole, true);
+      const rtEl = document.querySelector("#regTypeSeg .seg-item.active");
+      pickRegType(rtEl ? rtEl.dataset.t : "internal");
+      if (codeTimer && cdBtnId) {
+        const b = document.getElementById(cdBtnId);
+        if (b && b.disabled) b.textContent = t("auth.resendIn", { sec: cdSec });
+      }
+    });
 
     function switchTab(tab) {
       document.querySelectorAll(".auth-tabs .at").forEach((e) =>
@@ -195,19 +208,24 @@
 
     // 发送验证码（60 秒倒计时）
     let codeTimer = null;
+    let cdSec = 0;
+    let cdBtnId = "";
     function startCountdown(btnId) {
       const btn = document.getElementById(btnId);
-      let sec = 60;
+      cdBtnId = btnId;
+      cdSec = 60;
+      if (codeTimer) { clearInterval(codeTimer); codeTimer = null; }
       btn.disabled = true;
-      btn.textContent = t("auth.resendIn", { sec: sec });
+      btn.textContent = t("auth.resendIn", { sec: cdSec });
       codeTimer = setInterval(() => {
-        sec--;
-        if (sec <= 0) {
+        cdSec--;
+        if (cdSec <= 0) {
           clearInterval(codeTimer);
+          codeTimer = null;
           btn.disabled = false;
           btn.textContent = t("auth.sendCode");
         } else {
-          btn.textContent = t("auth.resendIn", { sec: sec });
+          btn.textContent = t("auth.resendIn", { sec: cdSec });
         }
       }, 1000);
     }

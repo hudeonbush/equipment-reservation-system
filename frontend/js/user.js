@@ -198,6 +198,7 @@ async function submitRes() {
     const r = await api("/api/reservations", { method: "POST", body: JSON.stringify(payload) });
     closeResModal();
     alert(r.message);
+    switchPanel("mine");
     loadEquip();
   } catch (err) {
     msg.className = "msg err"; msg.textContent = err.message;
