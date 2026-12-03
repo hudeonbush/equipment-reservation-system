@@ -1,5 +1,5 @@
 // 预约人门户逻辑
-let user = requireAuth();
+let user = requireAuth("user");
 let favIds = new Set(); // 收藏的设备 id 集合
 
 function renderWho() {

@@ -27,6 +27,9 @@ async function bootAdmin() {
         loadStats(); loadEquip(); loadReservations(); loadUsers(); loadRepairs(); loadNotices();
         return;
       }
+      // 普通用户误入管理端：直接送回用户端，不展示任何管理功能
+      location.href = "/user.html";
+      return;
     } catch (e) { /* 令牌失效，走登录 */ }
   }
   showLogin();

@@ -21,6 +21,12 @@
       <h2 data-i18n="app.name">实验设备预约系统</h2>
       <div class="lead">Equipment Reservation System</div>
 
+      <!-- 同一个网址，两种登录方式 -->
+      <div class="seg role-seg" id="loginRoleSeg">
+        <div class="seg-item active" data-r="user" onclick="pickLoginRole('user')" data-i18n="auth.roleUser">预约用户</div>
+        <div class="seg-item" data-r="admin" onclick="pickLoginRole('admin')" data-i18n="auth.roleAdmin">管理员</div>
+      </div>
+
       <div class="auth-tabs">
         <div class="at active" data-tab="login" onclick="switchTab('login')" data-i18n="auth.login">登录</div>
         <div class="at" data-tab="register" onclick="switchTab('register')" data-i18n="auth.register">注册预约账号</div>
@@ -42,11 +48,6 @@
           <a href="javascript:void(0)" onclick="showForgot()" data-i18n="auth.forgot">忘记密码？</a>
         </div>
       </form>
-
-      <!-- 管理员入口 -->
-      <div class="admin-entry">
-        <a href="/admin.html" data-i18n="auth.adminEntry">管理员入口 →</a>
-      </div>
 
       <!-- 忘记密码 -->
       <form class="auth-form" id="forgotForm" onsubmit="return doForgot(event)">
@@ -153,6 +154,23 @@
   <script src="/js/i18n.js"></script>
   <script src="/js/common.js"></script>
   <script>
+    let loginRole = "user";
+
+    function pickLoginRole(r) {
+      loginRole = r;
+      const adminMode = r === "admin";
+      document.querySelectorAll("#loginRoleSeg .seg-item").forEach((e) =>
+        e.classList.toggle("active", e.dataset.r === r));
+      const regTab = document.querySelector('.auth-tabs .at[data-tab="register"]');
+      if (regTab) regTab.style.display = adminMode ? "none" : "";
+      const forgot = document.querySelector(".forgot-row");
+      if (forgot) forgot.style.display = adminMode ? "none" : "";
+      const btn = document.querySelector("#loginForm .btn.primary");
+      if (btn) btn.textContent = adminMode ? t("auth.adminLoginBtn") : t("auth.loginBtn");
+      document.getElementById("loginMsg").className = "msg";
+      if (adminMode) switchTab("login");
+    }
+
     function switchTab(tab) {
       document.querySelectorAll(".auth-tabs .at").forEach((e) =>
         e.classList.toggle("active", e.dataset.tab === tab));
@@ -251,7 +269,8 @@
       const msg = document.getElementById("loginMsg");
       msg.className = "msg";
       try {
-        const data = await api("/api/login", {
+        const isAdmin = loginRole === "admin";
+        const data = await api(isAdmin ? "/api/admin/login" : "/api/login", {
           method: "POST",
           body: JSON.stringify({
             username: document.getElementById("loginUser").value.trim(),
@@ -259,7 +278,7 @@
           }),
         });
         setAuth(data.token, data.user);
-        location.href = "/user.html";
+        location.href = isAdmin ? "/admin.html" : "/user.html";
       } catch (err) {
         msg.className = "msg err";
         msg.textContent = err.message;
