@@ -220,3 +220,35 @@ tr:last-child td { border-bottom: none; }
   .cards { grid-template-columns: repeat(2, 1fr); }
   .two-col { grid-template-columns: 1fr; }
 }
+
+/* ---------- 窄屏（手机）适配：表格转卡片，页面不再横向溢出 ---------- */
+@media (max-width: 640px) {
+  html, body { overflow-x: hidden; }
+  .panel { overflow-x: auto; }
+  .topbar { flex-wrap: wrap; gap: 8px; }
+  .toolbar { flex-wrap: wrap; gap: 8px; }
+  .toolbar .search { width: 100%; }
+
+  table.card-mobile {
+    display: block; width: 100%; background: transparent;
+    box-shadow: none; border-radius: 0;
+  }
+  table.card-mobile thead { display: none; }
+  table.card-mobile tbody { display: block; }
+  table.card-mobile tr {
+    display: block; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; box-shadow: var(--shadow);
+  }
+  table.card-mobile td {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; padding: 5px 0; border: none; text-align: right;
+    font-size: 13px; word-break: break-word;
+  }
+  table.card-mobile td::before {
+    content: attr(data-label); color: var(--muted); font-size: 12px;
+    flex: 0 0 auto; text-align: left; min-width: 48px;
+  }
+  table.card-mobile td.empty { display: block; text-align: center; }
+  table.card-mobile td:last-child { border-top: 1px dashed var(--line); margin-top: 6px; padding-top: 8px; }
+  table.card-mobile td:last-child::before { content: ""; min-width: 0; }
+}

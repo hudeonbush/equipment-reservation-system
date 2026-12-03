@@ -4,7 +4,7 @@ let favIds = new Set(); // 收藏的设备 id 集合
 
 function renderWho() {
   if (!user) return;
-  const typeName = t("user_type." + user.user_type) || "";
+  const typeName = user.user_type ? (t("user_type." + user.user_type) || "") : "";
   document.getElementById("who").textContent = t("who.wrap", { name: user.real_name || user.username, type: typeName });
 }
 
@@ -82,15 +82,15 @@ function renderEquipTable(list, bodyId, emptyText) {
       ? `<button class="btn sm primary" onclick="openResModal(${e.id}, '${esc(e.name)}')">${t("btn.book")}</button>`
       : `<span class="tag ${EQUIP_TAG[e.status]}">${t("equip_status." + e.status)}</span>`;
     return `<tr>
-      <td>${favBtn(e.id)}</td>
-      <td><a href="javascript:void(0)" onclick="openEquipDetail(${e.id})">${esc(e.name)}</a></td>
-      <td>${esc(e.category || t("common.other"))}</td>
-      <td>${esc(e.model)}</td>
-      <td>${esc(e.location)}</td>
-      <td>${equipTag(e.status)}</td>
-      <td>${esc(e.manager)}</td>
-      <td>${esc(e.description)}</td>
-      <td>${btn}</td>
+      <td data-label="${t("col.fav")}">${favBtn(e.id)}</td>
+      <td data-label="${t("col.name")}"><a href="javascript:void(0)" onclick="openEquipDetail(${e.id})">${esc(e.name)}</a></td>
+      <td data-label="${t("col.category")}">${esc(tCat(e.category))}</td>
+      <td data-label="${t("col.model")}">${esc(e.model)}</td>
+      <td data-label="${t("col.location")}">${esc(e.location)}</td>
+      <td data-label="${t("col.status")}">${equipTag(e.status)}</td>
+      <td data-label="${t("col.manager")}">${esc(e.manager)}</td>
+      <td data-label="${t("col.desc")}">${esc(e.description)}</td>
+      <td data-label="${t("col.acts")}">${btn}</td>
     </tr>`;
   }).join("");
 }
@@ -102,7 +102,7 @@ async function openEquipDetail(id) {
   curDetail = d;
   document.getElementById("detailName").textContent = d.name;
   document.getElementById("detailInfo").innerHTML = `
-    <div class="d-item"><span class="d-k">${t("col.category")}</span><span class="d-v">${esc(d.category || t("common.other"))}</span></div>
+    <div class="d-item"><span class="d-k">${t("col.category")}</span><span class="d-v">${esc(tCat(d.category))}</span></div>
     <div class="d-item"><span class="d-k">${t("col.model")}</span><span class="d-v">${esc(d.model || "-")}</span></div>
     <div class="d-item"><span class="d-k">${t("col.location")}</span><span class="d-v">${esc(d.location || "-")}</span></div>
     <div class="d-item"><span class="d-k">${t("col.status")}</span><span class="d-v">${equipTag(d.status)}</span></div>
@@ -238,13 +238,13 @@ async function loadMine() {
       btn = login + finish + `<button class="btn sm danger" onclick="cancelMine(${r.id})">${t("btn.cancel")}</button>`;
     }
     return `<tr>
-      <td>${r.id}</td>
-      <td>${esc(r.equipment_name)}</td>
-      <td>${esc(r.start_time)}</td>
-      <td>${esc(r.end_time)}</td>
-      <td>${esc(r.purpose)}</td>
-      <td>${resTag(r.status)}</td>
-      <td>${btn}</td>
+      <td data-label="${t("col.id")}">${r.id}</td>
+      <td data-label="${t("col.equipment")}">${esc(r.equipment_name)}</td>
+      <td data-label="${t("col.start")}">${esc(r.start_time)}</td>
+      <td data-label="${t("col.end")}">${esc(r.end_time)}</td>
+      <td data-label="${t("col.purpose")}">${esc(r.purpose)}</td>
+      <td data-label="${t("col.status")}">${resTag(r.status)}</td>
+      <td data-label="${t("col.acts")}">${btn}</td>
     </tr>`;
   }).join("");
 }
@@ -294,13 +294,13 @@ async function loadMyRepairs() {
   const list = r.list || [];
   if (!list.length) { body.innerHTML = `<tr><td colspan="7" class="empty">${t("empty.repairs")}</td></tr>`; return; }
   body.innerHTML = list.map((x) => `<tr>
-    <td>${x.id}</td>
-    <td>${esc(x.equipment_name)}</td>
-    <td>${esc(x.issue)}</td>
-    <td>${repairTag(x.status)}</td>
-    <td>${esc(x.handler || "-")}</td>
-    <td>${esc(x.handle_note || "-")}</td>
-    <td>${esc(x.created_at)}</td>
+    <td data-label="${t("col.id")}">${x.id}</td>
+    <td data-label="${t("col.equipment")}">${esc(x.equipment_name)}</td>
+    <td data-label="${t("col.issue")}">${esc(x.issue)}</td>
+    <td data-label="${t("col.status")}">${repairTag(x.status)}</td>
+    <td data-label="${t("col.handler")}">${esc(x.handler || "-")}</td>
+    <td data-label="${t("col.handleNote")}">${esc(x.handle_note || "-")}</td>
+    <td data-label="${t("col.createdAt")}">${esc(x.created_at)}</td>
   </tr>`).join("");
 }
 

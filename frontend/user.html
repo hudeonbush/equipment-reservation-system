@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title data-i18n="title.user">预约人门户 · 实验设备预约系统</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
@@ -20,7 +21,6 @@
   </div>
 
   <div class="wrap">
-    <div class="page-title" data-i18n="user.title">预约人门户</div>
     <div class="sub" data-i18n="user.sub">浏览可用设备并提交预约 · 查看我的预约进度</div>
 
     <!-- 通知公告 -->
@@ -47,7 +47,7 @@
           <option value="disabled" data-i18n="equip_status.disabled">停用</option>
         </select>
       </div>
-      <table>
+      <table class="card-mobile">
         <thead><tr>
           <th data-i18n="col.fav">收藏</th><th data-i18n="col.name">名称</th><th data-i18n="col.category">分类</th><th data-i18n="col.model">型号</th><th data-i18n="col.location">位置</th><th data-i18n="col.status">状态</th><th data-i18n="col.manager">负责人</th><th data-i18n="col.desc">描述</th><th data-i18n="col.acts">操作</th>
         </tr></thead>
@@ -60,7 +60,7 @@
       <div class="toolbar">
         <span class="mini-hint" data-i18n="fav.hint">点设备旁的 ♥ 收藏常用设备，便于快速预约</span>
       </div>
-      <table>
+      <table class="card-mobile">
         <thead><tr>
           <th data-i18n="col.fav">收藏</th><th data-i18n="col.name">名称</th><th data-i18n="col.category">分类</th><th data-i18n="col.model">型号</th><th data-i18n="col.location">位置</th><th data-i18n="col.status">状态</th><th data-i18n="col.manager">负责人</th><th data-i18n="col.desc">描述</th><th data-i18n="col.acts">操作</th>
         </tr></thead>
@@ -87,7 +87,7 @@
           <option value="used" data-i18n="res_status.used">已完成</option>
         </select>
       </div>
-      <table>
+      <table class="card-mobile">
         <thead><tr>
           <th data-i18n="col.id">ID</th><th data-i18n="col.equipment">设备</th><th data-i18n="col.start">开始</th><th data-i18n="col.end">结束</th><th data-i18n="col.purpose">用途</th><th data-i18n="col.status">状态</th><th data-i18n="col.acts">操作</th>
         </tr></thead>
@@ -100,7 +100,7 @@
       <div class="toolbar">
         <span class="mini-hint" data-i18n="repair.hint">设备故障可在此报修，报修后设备将暂停预约等待维修</span>
       </div>
-      <table>
+      <table class="card-mobile">
         <thead><tr>
           <th data-i18n="col.id">ID</th><th data-i18n="col.equipment">设备</th><th data-i18n="col.issue">故障描述</th><th data-i18n="col.status">状态</th><th data-i18n="col.handler">处理人</th><th data-i18n="col.handleNote">处理说明</th><th data-i18n="col.createdAt">提交时间</th>
         </tr></thead>

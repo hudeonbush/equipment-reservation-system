@@ -199,6 +199,7 @@ repairs = Table(
     # pending 待处理 / handling 处理中 / fixed 已修复 / closed 已关闭
     Column("handler", String(64)),                # 处理人（管理员）
     Column("handle_note", Text),                  # 处理说明
+    Column("pre_status", String(20)),             # 报修前的设备状态（修复后按此回滚）
     Column("created_at", String(20)),
     Column("handled_at", String(20)),
 )
@@ -431,6 +432,22 @@ def set_verify_code(email: str, purpose: str, code_hash: str, expires_at: str) -
         ))
 
 
+def seconds_since_last_code(email: str, purpose: str) -> int:
+    """距上一次给该邮箱发同类验证码的秒数（无记录返回一个大数），用于 60s 冷却。"""
+    with app_engine.connect() as c:
+        last = c.execute(
+            select(verify_codes.c.created_at).where(and_(
+                verify_codes.c.email == email, verify_codes.c.purpose == purpose,
+            )).order_by(verify_codes.c.id.desc()).limit(1)
+        ).scalar()
+    if not last:
+        return 10 ** 9
+    try:
+        return int((datetime.now() - datetime.strptime(last, "%Y-%m-%d %H:%M:%S")).total_seconds())
+    except Exception:
+        return 10 ** 9
+
+
 def check_verify_code(email: str, purpose: str, code: str) -> bool:
     """校验验证码：哈希一致且未过期。校验通过后删除该条记录（一次性）。"""
     now = now_str()
@@ -523,11 +540,12 @@ def delete_announcement(aid: int) -> None:
 
 
 # ----------------------------- 设备报修（app 库，借鉴毕设设备报障流程） -----------------------------
-def create_repair(user_id: int, equipment_id: int, equipment_name: str, issue: str) -> int:
+def create_repair(user_id: int, equipment_id: int, equipment_name: str, issue: str,
+                  pre_status: str = "") -> int:
     with app_engine.begin() as c:
         r = c.execute(insert(repairs).values(
             user_id=user_id, equipment_id=equipment_id,
-            equipment_name=equipment_name, issue=issue,
+            equipment_name=equipment_name, issue=issue, pre_status=pre_status,
             status="pending", created_at=now_str(),
         ))
         return r.inserted_primary_key[0]
@@ -709,7 +727,7 @@ def list_my(user_id: int, status: str = "", kw: str = "") -> list:
         like = f"%{kw}%"
         stmt = stmt.where(or_(
             reservations.c.equipment_name.like(like), reservations.c.purpose.like(like)))
-    stmt = stmt.order_by(reservations.c.start_time.desc())
+    stmt = stmt.order_by(reservations.c.start_time.desc(), reservations.c.id.desc())
     with app_engine.connect() as c:
         return [dict(r) for r in c.execute(stmt).mappings().all()]
 
@@ -732,7 +750,7 @@ def list_all(status: str = "", eid: int = 0, kw: str = "") -> list:
         stmt = stmt.where(or_(
             users.c.real_name.like(like), users.c.username.like(like),
             reservations.c.equipment_name.like(like), reservations.c.purpose.like(like)))
-    stmt = stmt.order_by(reservations.c.created_at.desc())
+    stmt = stmt.order_by(reservations.c.created_at.desc(), reservations.c.id.desc())
     with app_engine.connect() as c:
         return [dict(r) for r in c.execute(stmt).mappings().all()]
 
@@ -883,6 +901,15 @@ def _migrate() -> None:
                 c.execute(text("ALTER TABLE equipment ADD COLUMN category VARCHAR(40) DEFAULT '其他'"))
         print("[migrate] equipment 表新增列: category")
 
+    rp_existing = _columns(app_engine, "repairs", APP_SCHEMA)
+    if "pre_status" not in rp_existing:
+        with app_engine.begin() as c:
+            if USE_PG:
+                c.execute(text(f'ALTER TABLE "{APP_SCHEMA}"."repairs" ADD COLUMN pre_status VARCHAR(20)'))
+            else:
+                c.execute(text("ALTER TABLE repairs ADD COLUMN pre_status VARCHAR(20)"))
+        print("[migrate] repairs 表新增列: pre_status")
+
 
 def _sync_admin_password() -> None:
     """设置了 ADMIN_PASSWORD 环境变量时，把现有 admin 账号密码同步为该值（幂等）。
@@ -919,6 +946,7 @@ def init_db() -> None:
     app_meta.create_all(app_engine)
     _migrate()
     _seed()
+    _backfill_categories()
     _sync_admin_password()
 
 
@@ -946,19 +974,42 @@ def _seed() -> None:
         has_eq = c.execute(select(equipment.c.id).limit(1)).first()
     if not has_eq:
         sample = [
-            ("扫描电子显微镜", "SU-70", "实验楼A座301", "available", "王教授", "高分辨形貌观测，需提前培训"),
-            ("紫外可见分光光度计", "UV-2600", "实验楼B座102", "available", "陈老师", "常规吸光度测试"),
-            ("高速冷冻离心机", "CF16RX", "实验楼B座105", "maintenance", "陈老师", "转子维护中，暂停预约"),
-            ("核磁共振波谱仪", "Bruker 400M", "实验楼C座201", "available", "赵研究员", "有机物结构鉴定"),
-            ("激光共聚焦显微镜", "LSM 880", "实验楼A座305", "available", "王教授", "活细胞成像"),
-            ("气相色谱质谱联用仪", "GCMS-QP2020", "实验楼C座210", "disabled", "赵研究员", "待检定，暂不开放"),
+            ("扫描电子显微镜", "SU-70", "实验楼A座301", "available", "王教授", "高分辨形貌观测，需提前培训", "显微成像"),
+            ("紫外可见分光光度计", "UV-2600", "实验楼B座102", "available", "陈老师", "常规吸光度测试", "光谱分析"),
+            ("高速冷冻离心机", "CF16RX", "实验楼B座105", "maintenance", "陈老师", "转子维护中，暂停预约", "分离制备"),
+            ("核磁共振波谱仪", "Bruker 400M", "实验楼C座201", "available", "赵研究员", "有机物结构鉴定", "波谱分析"),
+            ("激光共聚焦显微镜", "LSM 880", "实验楼A座305", "available", "王教授", "活细胞成像", "显微成像"),
+            ("气相色谱质谱联用仪", "GCMS-QP2020", "实验楼C座210", "disabled", "赵研究员", "待检定，暂不开放", "色谱质谱"),
         ]
         with admin_engine.begin() as c:
-            for name, model, loc, st, mgr, desc in sample:
+            for name, model, loc, st, mgr, desc, cat in sample:
                 c.execute(insert(equipment).values(
                     name=name, model=model, location=loc, status=st,
-                    manager=mgr, description=desc, created_at=now_str(),
+                    manager=mgr, description=desc, category=cat, created_at=now_str(),
                 ))
+
+
+_CATEGORY_BY_NAME = {
+    "扫描电子显微镜": "显微成像",
+    "激光共聚焦显微镜": "显微成像",
+    "紫外可见分光光度计": "光谱分析",
+    "核磁共振波谱仪": "波谱分析",
+    "气相色谱质谱联用仪": "色谱质谱",
+    "高速冷冻离心机": "分离制备",
+}
+
+
+def _backfill_categories() -> None:
+    """历史库里仍未分类的设备（category 为空或「其他」）按名称补齐分类，幂等。"""
+    with admin_engine.begin() as c:
+        for name, cat in _CATEGORY_BY_NAME.items():
+            c.execute(
+                update(equipment).where(and_(
+                    equipment.c.name == name,
+                    or_(equipment.c.category.is_(None), equipment.c.category == "",
+                        equipment.c.category == "其他"),
+                )).values(category=cat)
+            )
 
 
 if __name__ == "__main__":

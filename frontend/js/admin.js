@@ -94,7 +94,7 @@ async function loadEquip() {
     <tr>
       <td>${e.id}</td>
       <td>${esc(e.name)}</td>
-      <td>${esc(e.category || t("common.other"))}</td>
+      <td>${esc(tCat(e.category))}</td>
       <td>${esc(e.model)}</td>
       <td>${esc(e.location)}</td>
       <td>${equipTag(e.status)}</td>

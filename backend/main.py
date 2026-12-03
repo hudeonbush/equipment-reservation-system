@@ -11,10 +11,12 @@
 管理员审批的是 app 库里真实预约人的预约，不是模板数据。
 """
 import os
+import time
 import hashlib
 from datetime import datetime, timedelta
-from fastapi import FastAPI, Depends, HTTPException, Header
+from fastapi import FastAPI, Depends, HTTPException, Header, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, field_validator
 
@@ -74,6 +76,18 @@ def require_admin(user: dict = Depends(get_current_user)) -> dict:
     if user["role"] != "admin":
         raise HTTPException(status_code=403, detail="需要管理员权限")
     return user
+
+
+def _public_user(u: dict) -> dict:
+    """对外输出的用户对象：剔除密码哈希等敏感字段。"""
+    if not u:
+        return {}
+    out = {k: v for k, v in u.items() if k not in ("password_hash",)}
+    return out
+
+
+def _public_list(rows: list) -> list:
+    return [_public_user(r) for r in rows]
 
 
 # ----------------------------- 请求体 -----------------------------
@@ -191,14 +205,40 @@ class SendCodeIn(BaseModel):
         return v
 
 
+# 发码频控：同邮箱 60s 冷却（落库判断，重启仍有效）+ 同 IP 每小时 10 次 / 每日 30 次（进程内）
+_CODE_HITS: dict = {}
+_CODE_COOLDOWN = 60
+_IP_HOURLY_LIMIT = 10
+_IP_DAILY_LIMIT = 30
+
+
+def _check_send_rate(email: str, purpose: str, ip: str) -> None:
+    wait = db.seconds_since_last_code(email, purpose)
+    if wait < _CODE_COOLDOWN:
+        raise HTTPException(
+            status_code=429,
+            detail=f"发送过于频繁，请 {max(1, _CODE_COOLDOWN - wait)} 秒后再试",
+        )
+    now = time.time()
+    hits = [t for t in _CODE_HITS.get(ip, []) if now - t < 86400]
+    if sum(1 for t in hits if now - t < 3600) >= _IP_HOURLY_LIMIT:
+        raise HTTPException(status_code=429, detail="请求过于频繁，请 1 小时后再试")
+    if len(hits) >= _IP_DAILY_LIMIT:
+        raise HTTPException(status_code=429, detail="今日发送次数已达上限，请明天再试")
+    hits.append(now)
+    _CODE_HITS[ip] = hits
+
+
 @app.post("/api/send-code")
-def send_code(body: SendCodeIn):
+def send_code(body: SendCodeIn, request: Request):
     """发送邮箱验证码（注册 / 找回密码）。
 
     未配置 SMTP 时进入开发模式：验证码打印到日志并随响应返回 dev_code，
     配置 SMTP 后走真实邮件（见 backend/.env 的 SMTP_* 配置）。
+    频控：同邮箱 60 秒冷却 + 同 IP 每小时 10 次 / 每日 30 次。
     """
     email = body.email
+    _check_send_rate(email, body.purpose, (request.client.host if request.client else "unknown"))
     if body.purpose == "register":
         if db.get_user_by_email(email):
             raise HTTPException(status_code=409, detail="该邮箱已被注册，可直接登录或找回密码")
@@ -326,7 +366,7 @@ def login(body: LoginIn):
     token = db.new_token()
     db.create_session(token, u["id"], "user")
     u["role"] = "user"
-    return {"token": token, "user": u}
+    return {"token": token, "user": _public_user(u)}
 
 
 @app.post("/api/admin/login")
@@ -338,7 +378,7 @@ def admin_login(body: LoginIn):
     token = db.new_token()
     db.create_session(token, a["id"], "admin")
     a["role"] = "admin"
-    return {"token": token, "user": a}
+    return {"token": token, "user": _public_user(a)}
 
 
 @app.post("/api/logout")
@@ -353,7 +393,7 @@ def logout(authorization: str = Header(default=""), x_auth_token: str = Header(d
 
 @app.get("/api/me")
 def me(user: dict = Depends(get_current_user)):
-    return user
+    return _public_user(user)
 
 
 # ----------------------------- 用户管理（管理员，借鉴佰能「用户管理」/ NEMO Accounts） -----------------------------
@@ -362,7 +402,7 @@ def list_users(
     user_type: str = "", status: str = "", kw: str = "", admin: dict = Depends(require_admin)
 ):
     """管理员查看全部预约账号，可按 类型(校内/校外)/状态/关键词 筛选。"""
-    return db.list_users(user_type, status, kw)
+    return _public_list(db.list_users(user_type, status, kw))
 
 
 @app.post("/api/users/{uid}/approve")
@@ -542,7 +582,8 @@ def create_repair(body: RepairIn, user: dict = Depends(get_current_user)):
     eq = db.get_equipment(body.equipment_id)
     if not eq:
         raise HTTPException(status_code=404, detail="设备不存在")
-    rid = db.create_repair(user["id"], eq["id"], eq["name"], body.issue.strip())
+    rid = db.create_repair(user["id"], eq["id"], eq["name"], body.issue.strip(),
+                           pre_status=eq["status"])
     # 报修即标记设备维护中，避免他人继续预约故障设备
     if eq["status"] == "available":
         db.update_equipment(eq["id"], status="maintenance")
@@ -569,7 +610,11 @@ def handle_repair(rid: int, body: RepairHandleIn, admin: dict = Depends(require_
         raise HTTPException(status_code=404, detail="报修记录不存在")
     db.set_repair_status(rid, body.status, handler=admin.get("display_name") or admin.get("username", ""), note=body.note)
     if body.status == "fixed":
-        db.update_equipment(r["equipment_id"], status="available")
+        # 按报修前状态回滚：停用/报废的设备不会因为“已修复”被误开放
+        pre = (r.get("pre_status") or "").strip()
+        cur = (db.get_equipment(r["equipment_id"]) or {}).get("status", "")
+        target = pre or ("available" if cur == "maintenance" else (cur or "available"))
+        db.update_equipment(r["equipment_id"], status=target)
     elif body.status == "handling":
         db.update_equipment(r["equipment_id"], status="maintenance")
     return {"ok": True, "message": "已修复" if body.status == "fixed" else "已开始处理"}
@@ -704,6 +749,31 @@ def stats(admin: dict = Depends(require_admin)):
         "recent": db.recent_reservations(),
         "in_use": db.list_in_use(),
     }
+
+
+# ----------------------------- 兼容路由（不带 .html 的旧路径） -----------------------------
+@app.get("/user", include_in_schema=False)
+def _legacy_user():
+    return RedirectResponse(url="/user.html", status_code=307)
+
+
+@app.get("/admin", include_in_schema=False)
+def _legacy_admin():
+    return RedirectResponse(url="/admin.html", status_code=307)
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+@app.get("/favicon.svg", include_in_schema=False)
+def _favicon():
+    """内联 SVG 图标：没有图片文件也能消除 favicon 404。"""
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+        '<rect width="64" height="64" rx="14" fill="#2563eb"/>'
+        '<path d="M18 44V20h8a8 8 0 0 1 0 16h-8" fill="none" stroke="#fff" stroke-width="4"/>'
+        '<circle cx="42" cy="20" r="4" fill="#fff"/></svg>'
+    )
+    return Response(content=svg, media_type="image/svg+xml",
+                    headers={"Cache-Control": "public, max-age=86400"})
 
 
 # ----------------------------- 托管前端 -----------------------------

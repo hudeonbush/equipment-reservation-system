@@ -814,6 +814,10 @@
 
   function t(key, vars) {
     var lang = getLang();
+    if (key == null) return "";
+    key = String(key);
+    // 缺字段兜底：user_type.undefined / xxx.null 不再把原始 key 露给用户
+    if (/\.(undefined|null)$/.test(key)) return "";
     var s = (DICT[lang] && DICT[lang][key]);
     if (s == null) s = DICT[FALLBACK][key];
     if (s == null) s = key;
@@ -823,6 +827,23 @@
       });
     }
     return s;
+  }
+
+  // 设备分类三语映射（库里存中文原值，展示时按当前语言渲染）
+  var CAT_DICT = {
+    "显微成像": { "zh-CN": "显微成像", "zh-TW": "顯微成像", en: "Microscopy" },
+    "光谱分析": { "zh-CN": "光谱分析", "zh-TW": "光譜分析", en: "Spectroscopy" },
+    "波谱分析": { "zh-CN": "波谱分析", "zh-TW": "波譜分析", en: "NMR Spectroscopy" },
+    "色谱质谱": { "zh-CN": "色谱质谱", "zh-TW": "色譜質譜", en: "Chromatography-MS" },
+    "分离制备": { "zh-CN": "分离制备", "zh-TW": "分離製備", en: "Separation & Prep" },
+    "其他": { "zh-CN": "其他", "zh-TW": "其他", en: "Other" }
+  };
+
+  function tCat(v) {
+    if (!v) return t("common.other");
+    var row = CAT_DICT[v];
+    if (!row) return String(v);   // 管理员自定义的新分类：原样显示
+    return row[getLang()] || row[FALLBACK] || String(v);
   }
 
   function hasKey(lang, key) {
@@ -876,8 +897,9 @@
     applyI18n();
   }
 
-  global.i18n = { getLang: getLang, setLang: setLang, t: t, apply: applyI18n, SUPPORTED: SUPPORTED };
+  global.i18n = { getLang: getLang, setLang: setLang, t: t, tCat: tCat, apply: applyI18n, SUPPORTED: SUPPORTED };
   global.t = t;
+  global.tCat = tCat;
   global.getLang = getLang;
   global.setLang = setLang;
 
