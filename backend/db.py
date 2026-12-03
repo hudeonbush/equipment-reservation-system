@@ -26,6 +26,8 @@ from sqlalchemy import (
 from sqlalchemy.engine import Engine
 
 BASE_DIR = os.path.dirname(__file__)
+# 桌面版把数据写到用户目录（%APPDATA%\设备预约系统），避免打包目录只读或升级丢失
+DATA_DIR = os.environ.get("ERS_DATA_DIR") or BASE_DIR
 
 
 # ---------------------------------------------------------------------------
@@ -69,7 +71,7 @@ def now_str() -> str:
 def _make_engine(url: str) -> Engine:
     if not USE_PG:
         return create_engine(
-            f"sqlite:///{os.path.join(BASE_DIR, url)}",
+            f"sqlite:///{os.path.join(DATA_DIR, url)}",
             future=True,
             pool_pre_ping=True,
             pool_recycle=180,
@@ -963,7 +965,7 @@ def _seed() -> None:
             ))
         set_setting("admin_password", pw)
         try:
-            with open(os.path.join(BASE_DIR, "ADMIN_PASSWORD.txt"), "w", encoding="utf-8") as f:
+            with open(os.path.join(DATA_DIR, "ADMIN_PASSWORD.txt"), "w", encoding="utf-8") as f:
                 f.write(pw)
         except Exception:
             pass
