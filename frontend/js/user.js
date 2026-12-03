@@ -79,17 +79,17 @@ function renderEquipTable(list, bodyId, emptyText) {
   body.innerHTML = list.map((e) => {
     const canBook = e.status === "available";
     const btn = canBook
-      ? `<button class="btn sm primary" onclick="openResModal(${e.id}, '${esc(e.name)}')">${t("btn.book")}</button>`
+      ? `<button class="btn sm primary" onclick="openResModal(${e.id}, '${esc(tData('name', e.name))}')">${t("btn.book")}</button>`
       : `<span class="tag ${EQUIP_TAG[e.status]}">${t("equip_status." + e.status)}</span>`;
     return `<tr>
       <td data-label="${t("col.fav")}">${favBtn(e.id)}</td>
-      <td data-label="${t("col.name")}"><a href="javascript:void(0)" onclick="openEquipDetail(${e.id})">${esc(e.name)}</a></td>
+      <td data-label="${t("col.name")}"><a href="javascript:void(0)" onclick="openEquipDetail(${e.id})">${esc(tData('name', e.name))}</a></td>
       <td data-label="${t("col.category")}">${esc(tCat(e.category))}</td>
       <td data-label="${t("col.model")}">${esc(e.model)}</td>
-      <td data-label="${t("col.location")}">${esc(e.location)}</td>
+      <td data-label="${t("col.location")}">${esc(tData('loc', e.location))}</td>
       <td data-label="${t("col.status")}">${equipTag(e.status)}</td>
-      <td data-label="${t("col.manager")}">${esc(e.manager)}</td>
-      <td data-label="${t("col.desc")}">${esc(e.description)}</td>
+      <td data-label="${t("col.manager")}">${esc(tData('owner', e.manager))}</td>
+      <td data-label="${t("col.desc")}">${esc(tData('desc', e.description))}</td>
       <td data-label="${t("col.acts")}">${btn}</td>
     </tr>`;
   }).join("");
@@ -100,14 +100,14 @@ let curDetail = null; // 当前查看的设备（供报修）
 async function openEquipDetail(id) {
   const d = await api(`/api/equipment/${id}`);
   curDetail = d;
-  document.getElementById("detailName").textContent = d.name;
+  document.getElementById("detailName").textContent = tData('name', d.name);
   document.getElementById("detailInfo").innerHTML = `
     <div class="d-item"><span class="d-k">${t("col.category")}</span><span class="d-v">${esc(tCat(d.category))}</span></div>
     <div class="d-item"><span class="d-k">${t("col.model")}</span><span class="d-v">${esc(d.model || "-")}</span></div>
-    <div class="d-item"><span class="d-k">${t("col.location")}</span><span class="d-v">${esc(d.location || "-")}</span></div>
+    <div class="d-item"><span class="d-k">${t("col.location")}</span><span class="d-v">${esc(tData('loc', d.location) || "-")}</span></div>
     <div class="d-item"><span class="d-k">${t("col.status")}</span><span class="d-v">${equipTag(d.status)}</span></div>
-    <div class="d-item"><span class="d-k">${t("col.manager")}</span><span class="d-v">${esc(d.manager || "-")}</span></div>
-    <div class="d-item full"><span class="d-k">${t("col.desc")}</span><span class="d-v">${esc(d.description || "-")}</span></div>`;
+    <div class="d-item"><span class="d-k">${t("col.manager")}</span><span class="d-v">${esc(tData('owner', d.manager) || "-")}</span></div>
+    <div class="d-item full"><span class="d-k">${t("col.desc")}</span><span class="d-v">${esc(tData('desc', d.description) || "-")}</span></div>`;
   const sch = document.getElementById("detailSchedule");
   if (!d.schedule.length) {
     sch.innerHTML = `<div class="empty">${t("empty.noSchedule")}</div>`;
@@ -240,7 +240,7 @@ async function loadMine() {
     }
     return `<tr>
       <td data-label="${t("col.id")}">${r.id}</td>
-      <td data-label="${t("col.equipment")}">${esc(r.equipment_name)}</td>
+      <td data-label="${t("col.equipment")}">${esc(tData('name', r.equipment_name))}</td>
       <td data-label="${t("col.start")}">${esc(r.start_time)}</td>
       <td data-label="${t("col.end")}">${esc(r.end_time)}</td>
       <td data-label="${t("col.purpose")}">${esc(r.purpose)}</td>
@@ -260,7 +260,7 @@ async function cancelMine(id) {
 function openRepairModal() {
   if (!curDetail) return;
   document.getElementById("repairEqId").value = curDetail.id;
-  document.getElementById("repairEqName").textContent = curDetail.name;
+  document.getElementById("repairEqName").textContent = tData('name', curDetail.name);
   document.getElementById("repairIssue").value = "";
   document.getElementById("repairMsg").className = "msg";
   document.getElementById("repairModal").classList.add("show");
@@ -296,7 +296,7 @@ async function loadMyRepairs() {
   if (!list.length) { body.innerHTML = `<tr><td colspan="7" class="empty">${t("empty.repairs")}</td></tr>`; return; }
   body.innerHTML = list.map((x) => `<tr>
     <td data-label="${t("col.id")}">${x.id}</td>
-    <td data-label="${t("col.equipment")}">${esc(x.equipment_name)}</td>
+    <td data-label="${t("col.equipment")}">${esc(tData('name', x.equipment_name))}</td>
     <td data-label="${t("col.issue")}">${esc(x.issue)}</td>
     <td data-label="${t("col.status")}">${repairTag(x.status)}</td>
     <td data-label="${t("col.handler")}">${esc(x.handler || "-")}</td>

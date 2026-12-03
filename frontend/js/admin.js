@@ -104,12 +104,12 @@ async function loadEquip() {
   body.innerHTML = list.map((e) => `
     <tr>
       <td>${e.id}</td>
-      <td>${esc(e.name)}</td>
+      <td>${esc(tData('name', e.name))}</td>
       <td>${esc(tCat(e.category))}</td>
       <td>${esc(e.model)}</td>
-      <td>${esc(e.location)}</td>
+      <td>${esc(tData('loc', e.location))}</td>
       <td>${equipTag(e.status)}</td>
-      <td>${esc(e.manager)}</td>
+      <td>${esc(tData('owner', e.manager))}</td>
       <td>
         <button class="btn sm" onclick="openEquipModal(${e.id})">${t("btn.edit")}</button>
         <button class="btn sm danger" onclick="deleteEquip(${e.id})">${t("btn.delete")}</button>
@@ -199,7 +199,7 @@ async function loadReservations() {
     }
     return `<tr>
       <td>${r.id}</td>
-      <td>${esc(r.equipment_name)}</td>
+      <td>${esc(tData('name', r.equipment_name))}</td>
       <td>${esc(r.user_name)}</td>
       <td>${userTypeTag(r.user_type)}</td>
       <td>${esc(r.start_time)}</td>
@@ -344,7 +344,7 @@ async function loadRepairs() {
     }
     return `<tr>
       <td>${x.id}</td>
-      <td>${esc(x.equipment_name)}</td>
+      <td>${esc(tData('name', x.equipment_name))}</td>
       <td>${esc(x.user_name || "-")}</td>
       <td>${esc(x.issue)}</td>
       <td>${repairTag(x.status)}</td>
@@ -359,7 +359,7 @@ function openRpHandleModal(id) {
   const x = list.find((r) => r.id === id);
   document.getElementById("rpHandleRid").value = id;
   document.getElementById("rpHandleId").textContent = id;
-  document.getElementById("rpHandleEq").textContent = x ? x.equipment_name : "";
+  document.getElementById("rpHandleEq").textContent = x ? tData('name', x.equipment_name) : "";
   document.getElementById("rpHandleNote").value = "";
   document.getElementById("rpMsg").className = "msg";
   document.getElementById("rpHandleModal").classList.add("show");
@@ -446,7 +446,7 @@ function renderBoard(s) {
   const maxTop = Math.max(1, ...s.top_equipment.map((x) => x.c));
   document.getElementById("topEquip").innerHTML = s.top_equipment.length
     ? s.top_equipment.map((x) => `
-      <div class="bar-row"><div class="name" title="${esc(x.name)}">${esc(x.name)}</div>
+      <div class="bar-row"><div class="name" title="${esc(tData('name', x.name))}">${esc(tData('name', x.name))}</div>
       <div class="bar-track"><div class="bar-fill" style="width:${(x.c / maxTop) * 100}%"></div></div>
       <div class="num">${x.c}</div></div>`).join("")
     : `<div class="empty">${t("empty.board")}</div>`;
@@ -472,14 +472,14 @@ function renderBoard(s) {
   const rb = document.getElementById("recentBody");
   if (!s.recent.length) { rb.innerHTML = `<tr><td colspan="5" class="empty">${t("empty.reservations")}</td></tr>`; return; }
   rb.innerHTML = s.recent.map((r) => `<tr>
-    <td>${esc(r.equipment_name)}</td><td>${esc(r.user_name)}</td>
+    <td>${esc(tData('name', r.equipment_name))}</td><td>${esc(r.user_name)}</td>
     <td>${userTypeTag(r.user_type)}</td>
     <td>${esc(r.start_time)} ~ ${esc(r.end_time)}</td><td>${resTag(r.status)}</td></tr>`).join("");
 
   const ib = document.getElementById("inUseBody");
   if (!s.in_use.length) { ib.innerHTML = `<tr><td colspan="5" class="empty">${t("empty.inUse")}</td></tr>`; return; }
   ib.innerHTML = s.in_use.map((r) => `<tr>
-    <td>${esc(r.equipment_name)}</td><td>${esc(r.user_name)}</td>
+    <td>${esc(tData('name', r.equipment_name))}</td><td>${esc(r.user_name)}</td>
     <td>${userTypeTag(r.user_type)}</td>
     <td>${esc(r.checkin_at || "-")}</td>
     <td>${esc(r.start_time)} ~ ${esc(r.end_time)}</td></tr>`).join("");

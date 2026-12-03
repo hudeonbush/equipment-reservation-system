@@ -859,6 +859,48 @@
     return (DICT[lang] && DICT[lang][key] != null) || DICT[FALLBACK][key] != null;
   }
 
+  // 业务数据三语映射（库里存中文原值，展示时按当前语言渲染；管理员新增的自定义值原样显示）
+  var DATA_DICT = {
+    name: {
+      "扫描电子显微镜": { "zh-CN": "扫描电子显微镜", "zh-TW": "掃描電子顯微鏡", en: "Scanning Electron Microscope" },
+      "紫外可见分光光度计": { "zh-CN": "紫外可见分光光度计", "zh-TW": "紫外可見分光光度計", en: "UV-Vis Spectrophotometer" },
+      "高速冷冻离心机": { "zh-CN": "高速冷冻离心机", "zh-TW": "高速冷凍離心機", en: "High-Speed Refrigerated Centrifuge" },
+      "核磁共振波谱仪": { "zh-CN": "核磁共振波谱仪", "zh-TW": "核磁共振波譜儀", en: "NMR Spectrometer" },
+      "激光共聚焦显微镜": { "zh-CN": "激光共聚焦显微镜", "zh-TW": "雷射共聚焦顯微鏡", en: "Laser Confocal Microscope" },
+      "气相色谱质谱联用仪": { "zh-CN": "气相色谱质谱联用仪", "zh-TW": "氣相色譜質譜聯用儀", en: "GC-MS System" }
+    },
+    loc: {
+      "实验楼A座301": { "zh-CN": "实验楼A座301", "zh-TW": "實驗樓A座301", en: "Lab Bldg A · Room 301" },
+      "实验楼A座305": { "zh-CN": "实验楼A座305", "zh-TW": "實驗樓A座305", en: "Lab Bldg A · Room 305" },
+      "实验楼B座102": { "zh-CN": "实验楼B座102", "zh-TW": "實驗樓B座102", en: "Lab Bldg B · Room 102" },
+      "实验楼B座105": { "zh-CN": "实验楼B座105", "zh-TW": "實驗樓B座105", en: "Lab Bldg B · Room 105" },
+      "实验楼C座201": { "zh-CN": "实验楼C座201", "zh-TW": "實驗樓C座201", en: "Lab Bldg C · Room 201" },
+      "实验楼C座210": { "zh-CN": "实验楼C座210", "zh-TW": "實驗樓C座210", en: "Lab Bldg C · Room 210" }
+    },
+    owner: {
+      "王教授": { "zh-CN": "王教授", "zh-TW": "王教授", en: "Prof. Wang" },
+      "陈老师": { "zh-CN": "陈老师", "zh-TW": "陳老師", en: "Ms. Chen" },
+      "赵研究员": { "zh-CN": "赵研究员", "zh-TW": "趙研究員", en: "Dr. Zhao" }
+    },
+    desc: {
+      "高分辨形貌观测，需提前培训": { "zh-CN": "高分辨形貌观测，需提前培训", "zh-TW": "高解析度形貌觀測，需提前培訓", en: "High-resolution morphology imaging; training required" },
+      "常规吸光度测试": { "zh-CN": "常规吸光度测试", "zh-TW": "常規吸光度測試", en: "Routine absorbance measurement" },
+      "转子维护中，暂停预约": { "zh-CN": "转子维护中，暂停预约", "zh-TW": "轉子維護中，暫停預約", en: "Rotor under maintenance; booking paused" },
+      "有机物结构鉴定": { "zh-CN": "有机物结构鉴定", "zh-TW": "有機物結構鑑定", en: "Organic structure elucidation" },
+      "活细胞成像": { "zh-CN": "活细胞成像", "zh-TW": "活細胞成像", en: "Live-cell imaging" },
+      "待检定，暂不开放": { "zh-CN": "待检定，暂不开放", "zh-TW": "待檢定，暫不開放", en: "Pending calibration; not yet open" }
+    }
+  };
+
+  function tData(kind, v) {
+    if (v == null || v === "") return "";
+    var group = DATA_DICT[kind];
+    if (!group) return String(v);
+    var row = group[String(v)];
+    if (!row) return String(v);      // 管理员自定义的新设备/位置：原样显示
+    return row[getLang()] || row[FALLBACK] || String(v);
+  }
+
   function applyI18n() {
     var lang = getLang();
     document.documentElement.setAttribute("lang", lang);
@@ -906,9 +948,10 @@
     applyI18n();
   }
 
-  global.i18n = { getLang: getLang, setLang: setLang, t: t, tCat: tCat, apply: applyI18n, SUPPORTED: SUPPORTED };
+  global.i18n = { getLang: getLang, setLang: setLang, t: t, tCat: tCat, tData: tData, apply: applyI18n, SUPPORTED: SUPPORTED };
   global.t = t;
   global.tCat = tCat;
+  global.tData = tData;
   global.getLang = getLang;
   global.setLang = setLang;
 
