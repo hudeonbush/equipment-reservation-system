@@ -228,6 +228,8 @@ tr:last-child td { border-bottom: none; }
   .topbar { flex-wrap: wrap; gap: 8px; }
   .toolbar { flex-wrap: wrap; gap: 8px; }
   .toolbar .search { width: 100%; }
+  /* 管理端等未启用卡片化的表格：保持正常列宽，交由 .panel 横向滚动，避免文字被压成竖排 */
+  table:not(.card-mobile) { min-width: 700px; }
 
   table.card-mobile {
     display: block; width: 100%; background: transparent;
