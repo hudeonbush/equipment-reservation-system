@@ -185,6 +185,10 @@ users = Table(
     Column("supervisor", String(64)),   # 导师/课题组负责人
     # 邮箱验证（账号安全）：邮箱是否已验证（验证码存 verify_codes 表）
     Column("email_verified", Integer, server_default="0"),
+    # 账号安全（密保提问 + 注册 IP 频控）：密保问题、答案哈希、注册来源 IP
+    Column("security_question", String(200)),
+    Column("security_answer_hash", String(200)),
+    Column("register_ip", String(64)),
     # 登录安全（借鉴毕设登录日志与防爆破）：连续失败次数 + 锁定截止时间
     Column("failed_attempts", Integer, server_default="0"),
     Column("locked_until", String(20)),
@@ -232,6 +236,7 @@ sessions = Table(
 reservations = Table(
     "reservations", app_meta,
     Column("id", Integer, primary_key=True),
+    Column("code", String(32)),                  # 预约编号（ER+日期+4位，便于口头核对）
     Column("user_id", Integer, nullable=False),
     Column("equipment_id", Integer, nullable=False),
     Column("equipment_name", String(120)),       # 设备名快照，避免跨库 join
@@ -242,6 +247,7 @@ reservations = Table(
     Column("approver_id", Integer),
     Column("approve_note", Text),
     Column("approved_at", String(20)),
+    Column("pre_status", String(20)),            # 取消申请前的状态（管理员驳回取消时回滚）
     Column("checkin_at", String(20)),
     Column("checkout_at", String(20)),
     Column("created_at", String(20)),
@@ -307,6 +313,7 @@ def create_user(
     user_type: str = "internal", status: str = "active", email: str = "",
     org_name: str = "", org_type: str = "", department: str = "",
     student_id: str = "", supervisor: str = "",
+    security_question: str = "", security_answer_hash: str = "", register_ip: str = "",
 ) -> int:
     with app_engine.begin() as c:
         res = c.execute(insert(users).values(
@@ -315,9 +322,21 @@ def create_user(
             user_type=user_type, status=status,
             org_name=org_name, org_type=org_type,
             department=department, student_id=student_id, supervisor=supervisor,
+            security_question=security_question, security_answer_hash=security_answer_hash,
+            register_ip=register_ip,
             created_at=now_str(),
         ))
         return res.inserted_primary_key[0]
+
+
+def count_users_by_ip(ip: str) -> int:
+    """同一 IP 已注册账号数（注册频控用）。"""
+    if not ip:
+        return 0
+    with app_engine.connect() as c:
+        return c.execute(
+            select(func.count()).select_from(users).where(users.c.register_ip == ip)
+        ).scalar() or 0
 
 
 def get_user(username: str):
@@ -695,17 +714,21 @@ def has_active_reservations(eid: int) -> bool:
     return r is not None
 
 
-def create_reservation(user_id: int, eid: int, ename: str, start: str, end: str, purpose: str) -> int:
-    with app_engine.begin() as c:
-        res = c.execute(insert(reservations).values(
-            user_id=user_id, equipment_id=eid, equipment_name=ename,
-            start_time=start, end_time=end, purpose=purpose,
-            status="pending", created_at=now_str(),
-        ))
-        return res.inserted_primary_key[0]
+class ReservationConflict(Exception):
+    """创建预约时发现的时段冲突（事务内二次校验，防并发双写）。"""
+
+    def __init__(self, kind: str, row: dict):
+        self.kind = kind  # 'equipment' 设备被占 / 'user' 本人同时段已有预约
+        self.row = row
+        super().__init__(kind)
 
 
-def check_conflict(eid: int, start: str, end: str):
+def gen_reservation_code() -> str:
+    """预约编号：ER + 年月日 + 4 位随机十六进制，如 ER20261204-A1B2。"""
+    return "ER%s-%s" % (datetime.now().strftime("%Y%m%d"), secrets.token_hex(2).upper())
+
+
+def _equipment_conflict(c, eid: int, start: str, end: str):
     stmt = (
         select(reservations.c.id, users.c.real_name, reservations.c.start_time, reservations.c.end_time)
         .select_from(reservations.join(users, users.c.id == reservations.c.user_id))
@@ -716,9 +739,58 @@ def check_conflict(eid: int, start: str, end: str):
             reservations.c.start_time < end,
         ))
     )
-    with app_engine.connect() as c:
-        r = c.execute(stmt).mappings().first()
+    r = c.execute(stmt).mappings().first()
     return dict(r) if r else None
+
+
+def _user_conflict(c, user_id: int, start: str, end: str):
+    stmt = (
+        select(reservations.c.id, reservations.c.equipment_name,
+               reservations.c.start_time, reservations.c.end_time)
+        .where(and_(
+            reservations.c.user_id == user_id,
+            reservations.c.status.in_(["pending", "approved", "in_use"]),
+            reservations.c.end_time > start,
+            reservations.c.start_time < end,
+        ))
+        .order_by(reservations.c.start_time)
+        .limit(1)
+    )
+    r = c.execute(stmt).mappings().first()
+    return dict(r) if r else None
+
+
+def create_reservation(user_id: int, eid: int, ename: str, start: str, end: str, purpose: str):
+    """创建预约（返回 id, code）。事务内做锁+二次冲突校验，避免两人同抢或一人同时段多约。"""
+    code = gen_reservation_code()
+    with app_engine.begin() as c:
+        if USE_PG:
+            # 同一设备的创建串行化；SQLite 由写事务本身串行
+            c.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": int(eid)})
+        eqc = _equipment_conflict(c, eid, start, end)
+        if eqc:
+            raise ReservationConflict("equipment", eqc)
+        uc = _user_conflict(c, user_id, start, end)
+        if uc:
+            raise ReservationConflict("user", uc)
+        res = c.execute(insert(reservations).values(
+            user_id=user_id, equipment_id=eid, equipment_name=ename,
+            start_time=start, end_time=end, purpose=purpose,
+            status="pending", code=code, created_at=now_str(),
+        ))
+        return res.inserted_primary_key[0], code
+
+
+def check_conflict(eid: int, start: str, end: str):
+    with app_engine.connect() as c:
+        return _equipment_conflict(c, eid, start, end)
+
+
+def check_user_conflict(user_id: int, start: str, end: str):
+    """同一预约人在同一时段是否已有其他预约（含待审核/已通过/使用中）。"""
+    with app_engine.connect() as c:
+        return _user_conflict(c, user_id, start, end)
+
 
 
 def list_my(user_id: int, status: str = "", kw: str = "") -> list:
@@ -763,10 +835,20 @@ def get_reservation(rid: int):
     return dict(r) if r else None
 
 
-def set_reservation_status(rid: int, status: str, **fields) -> None:
+def set_reservation_status(rid: int, status: str, expected=None, expected_any=None, **fields) -> bool:
+    """带期望状态的条件更新：并发下只有状态仍匹配的那一次请求生效。
+
+    返回 True 表示本次更新真正写入了；False 表示状态已被他人改动。
+    """
     fields["status"] = status
+    stmt = update(reservations).where(reservations.c.id == rid)
+    if expected:
+        stmt = stmt.where(reservations.c.status == expected)
+    elif expected_any:
+        stmt = stmt.where(reservations.c.status.in_(list(expected_any)))
     with app_engine.begin() as c:
-        c.execute(update(reservations).where(reservations.c.id == rid).values(**fields))
+        res = c.execute(stmt.values(**fields))
+        return res.rowcount > 0
 
 
 def count_reservations() -> int:
@@ -882,6 +964,9 @@ def _migrate() -> None:
         "email_verified": "INTEGER DEFAULT 0",
         "failed_attempts": "INTEGER DEFAULT 0",
         "locked_until": "VARCHAR(20)",
+        "security_question": "VARCHAR(200)",
+        "security_answer_hash": "VARCHAR(200)",
+        "register_ip": "VARCHAR(64)",
     }
     existing = _columns(app_engine, "users")
     for col, ddl in new_cols.items():
@@ -911,6 +996,37 @@ def _migrate() -> None:
             else:
                 c.execute(text("ALTER TABLE repairs ADD COLUMN pre_status VARCHAR(20)"))
         print("[migrate] repairs 表新增列: pre_status")
+
+    res_existing = _columns(app_engine, "reservations", APP_SCHEMA)
+    if "code" not in res_existing:
+        with app_engine.begin() as c:
+            if USE_PG:
+                c.execute(text(f'ALTER TABLE "{APP_SCHEMA}"."reservations" ADD COLUMN code VARCHAR(32)'))
+            else:
+                c.execute(text("ALTER TABLE reservations ADD COLUMN code VARCHAR(32)"))
+        print("[migrate] reservations 表新增列: code")
+
+    if "pre_status" not in res_existing:
+        with app_engine.begin() as c:
+            if USE_PG:
+                c.execute(text(f'ALTER TABLE "{APP_SCHEMA}"."reservations" ADD COLUMN pre_status VARCHAR(20)'))
+            else:
+                c.execute(text("ALTER TABLE reservations ADD COLUMN pre_status VARCHAR(20)"))
+        print("[migrate] reservations 表新增列: pre_status")
+
+    # 历史预约补编号（ER+创建日期+id 补零，保证唯一且可回溯）
+    with app_engine.begin() as c:
+        rows = c.execute(
+            select(reservations.c.id, reservations.c.created_at).where(
+                or_(reservations.c.code.is_(None), reservations.c.code == "")
+            )
+        ).all()
+        for rid, created in rows:
+            day = (created or now_str())[:10].replace("-", "")
+            c.execute(update(reservations).where(reservations.c.id == rid)
+                      .values(code="ER%s-%04d" % (day, rid)))
+    if rows:
+        print(f"[migrate] 已为 {len(rows)} 条历史预约补编号")
 
 
 def _sync_admin_password() -> None:

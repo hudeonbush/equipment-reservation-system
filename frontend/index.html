@@ -49,19 +49,20 @@
         </div>
       </form>
 
-      <!-- 忘记密码 -->
+      <!-- 忘记密码（密保提问验证） -->
       <form class="auth-form" id="forgotForm" onsubmit="return doForgot(event)">
         <div class="back-row"><a href="javascript:void(0)" onclick="switchTab('login')" data-i18n="auth.backLogin">← 返回登录</a></div>
         <div class="field">
-          <label data-i18n="auth.regEmail">注册邮箱</label>
-          <input id="fpEmail" placeholder="请输入注册时使用的邮箱" data-i18n-ph="auth.regEmail.ph" />
+          <label data-i18n="auth.username">用户名</label>
+          <input id="fpUser" placeholder="请输入注册时的用户名" data-i18n-ph="auth.username.ph2" onblur="loadQuestion()" />
         </div>
         <div class="field">
-          <label data-i18n="auth.emailCode">邮箱验证码</label>
-          <div class="code-row">
-            <input id="fpCode" placeholder="6 位验证码" data-i18n-ph="auth.code.ph" maxlength="6" />
-            <button type="button" class="btn sm" id="fpSendBtn" onclick="sendForgotCode()" data-i18n="auth.sendCode">发送验证码</button>
-          </div>
+          <label data-i18n="auth.secQ">密保问题</label>
+          <div class="mini-hint" id="fpQuestionBox" data-i18n="auth.qHint">填写用户名后自动显示</div>
+        </div>
+        <div class="field">
+          <label data-i18n="auth.secA">密保答案</label>
+          <input id="fpAnswer" placeholder="请输入注册时设置的密保答案" data-i18n-ph="auth.secA.ph" />
         </div>
         <div class="field">
           <label data-i18n="auth.newPwd">新密码</label>
@@ -98,12 +99,19 @@
           <input id="regEmail" placeholder="用于验证与找回密码，如 zhangsan@xx.com" data-i18n-ph="auth.email.ph" />
         </div>
         <div class="field">
-          <label data-i18n="auth.emailCode">邮箱验证码 *</label>
-          <div class="code-row">
-            <input id="regCode" placeholder="6 位验证码" data-i18n-ph="auth.code.ph" maxlength="6" />
-            <button type="button" class="btn sm" id="regSendBtn" onclick="sendRegCode()" data-i18n="auth.sendCode">发送验证码</button>
-          </div>
+          <label data-i18n="auth.secQ">密保问题 *</label>
+          <select id="regSecQ">
+            <option value="" data-i18n="auth.secSelect">请选择密保问题</option>
+            <option value="q1" data-i18n="auth.secQ1">您小学班主任的姓名？</option>
+            <option value="q2" data-i18n="auth.secQ2">您第一台手机的型号？</option>
+            <option value="q3" data-i18n="auth.secQ3">您母亲的生日（月日，如 0512）？</option>
+          </select>
         </div>
+        <div class="field">
+          <label data-i18n="auth.secA">密保答案 *</label>
+          <input id="regSecA" placeholder="找回密码时使用，请牢记" data-i18n-ph="auth.secA.ph" />
+        </div>
+        <div class="mini-hint" data-i18n="auth.ipHint">同一网络（IP）最多注册 3 个账号，请勿重复注册</div>
         <div class="field">
           <label data-i18n="auth.phone">手机号（选填）</label>
           <input id="regPhone" placeholder="如：13800000000" data-i18n-ph="auth.phone.ph" />
@@ -206,57 +214,20 @@
         : t("auth.hintExternal");
     }
 
-    // 发送验证码（60 秒倒计时）
-    let codeTimer = null;
-    let cdSec = 0;
-    let cdBtnId = "";
-    function startCountdown(btnId) {
-      const btn = document.getElementById(btnId);
-      cdBtnId = btnId;
-      cdSec = 60;
-      if (codeTimer) { clearInterval(codeTimer); codeTimer = null; }
-      btn.disabled = true;
-      btn.textContent = t("auth.resendIn", { sec: cdSec });
-      codeTimer = setInterval(() => {
-        cdSec--;
-        if (cdSec <= 0) {
-          clearInterval(codeTimer);
-          codeTimer = null;
-          btn.disabled = false;
-          btn.textContent = t("auth.sendCode");
-        } else {
-          btn.textContent = t("auth.resendIn", { sec: cdSec });
-        }
-      }, 1000);
-    }
-
-    async function sendRegCode() {
-      const email = document.getElementById("regEmail").value.trim();
-      const msg = document.getElementById("regMsg");
-      msg.className = "msg";
-      if (!email || email.indexOf("@") < 0) { msg.className = "msg err"; msg.textContent = t("auth.errInvalidEmail"); return; }
+    // 找回密码：按用户名加载密保问题
+    let fpQuestion = "";
+    async function loadQuestion() {
+      const box = document.getElementById("fpQuestionBox");
+      const username = document.getElementById("fpUser").value.trim();
+      fpQuestion = "";
+      if (!username) { box.textContent = t("auth.qHint"); return; }
       try {
-        const r = await api("/api/send-code", { method: "POST", body: JSON.stringify({ email, purpose: "register", lang: getLang() }) });
-        msg.className = "msg ok";
-        msg.textContent = r.message + (r.dev_mode ? t("auth.devCode", { code: r.dev_code }) : "");
-        startCountdown("regSendBtn");
+        const r = await api("/api/security-question?username=" + encodeURIComponent(username));
+        fpQuestion = r.security_question || "";
+        const key = "auth.sec" + fpQuestion.toUpperCase();
+        box.textContent = t(key) || fpQuestion;
       } catch (err) {
-        msg.className = "msg err"; msg.textContent = err.message;
-      }
-    }
-
-    async function sendForgotCode() {
-      const email = document.getElementById("fpEmail").value.trim();
-      const msg = document.getElementById("fpMsg");
-      msg.className = "msg";
-      if (!email || email.indexOf("@") < 0) { msg.className = "msg err"; msg.textContent = t("auth.errEmailRequired"); return; }
-      try {
-        const r = await api("/api/forgot-password", { method: "POST", body: JSON.stringify({ email, purpose: "reset", lang: getLang() }) });
-        msg.className = "msg ok";
-        msg.textContent = r.message + (r.dev_mode ? t("auth.devCode", { code: r.dev_code }) : "");
-        startCountdown("fpSendBtn");
-      } catch (err) {
-        msg.className = "msg err"; msg.textContent = err.message;
+        box.textContent = err.message;
       }
     }
 
@@ -264,12 +235,16 @@
       e.preventDefault();
       const msg = document.getElementById("fpMsg");
       msg.className = "msg";
+      const username = document.getElementById("fpUser").value.trim();
+      const answer = document.getElementById("fpAnswer").value.trim();
+      if (!username) { msg.className = "msg err"; msg.textContent = t("auth.errUsernameRequired"); return; }
+      if (!answer) { msg.className = "msg err"; msg.textContent = t("auth.errAnswerRequired"); return; }
       try {
-        const r = await api("/api/reset-password", {
+        const r = await api("/api/reset-by-security", {
           method: "POST",
           body: JSON.stringify({
-            email: document.getElementById("fpEmail").value.trim(),
-            code: document.getElementById("fpCode").value.trim(),
+            username: username,
+            answer: answer,
             new_password: document.getElementById("fpPwd").value,
           }),
         });
@@ -314,6 +289,10 @@
       if (isExternal && !document.getElementById("regOrg").value.trim()) {
         msg.className = "msg err"; msg.textContent = t("auth.errOrgRequired"); return;
       }
+      const secQ = document.getElementById("regSecQ").value;
+      const secA = document.getElementById("regSecA").value.trim();
+      if (!secQ) { msg.className = "msg err"; msg.textContent = t("auth.errSecQRequired"); return; }
+      if (!secA) { msg.className = "msg err"; msg.textContent = t("auth.errAnswerRequired"); return; }
       try {
         const r = await api("/api/register", {
           method: "POST",
@@ -323,7 +302,8 @@
             real_name: realName,
             phone: document.getElementById("regPhone").value.trim(),
             email: document.getElementById("regEmail").value.trim(),
-            email_code: document.getElementById("regCode").value.trim(),
+            security_question: secQ,
+            security_answer: secA,
             user_type: isExternal ? "external" : "internal",
             org_name: document.getElementById("regOrg").value.trim(),
             org_type: document.getElementById("regOrgType").value,

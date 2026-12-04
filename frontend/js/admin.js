@@ -87,7 +87,7 @@ async function loadStats(refreshBoard) {
   // 待审核预约角标
   const resBadge = document.getElementById("resBadge");
   if (resBadge) {
-    const n = s.by_status.pending || 0;
+    const n = (s.by_status.pending || 0) + (s.by_status.cancel_requested || 0);
     resBadge.style.display = n > 0 ? "inline-block" : "none";
     resBadge.textContent = n;
   }
@@ -196,9 +196,12 @@ async function loadReservations() {
     } else if (r.status === "in_use") {
       acts = `<button class="btn sm primary" onclick="checkout(${r.id})">${t("btn.checkout")}</button>
               <button class="btn sm danger" onclick="cancel(${r.id})">${t("btn.cancel")}</button>`;
+    } else if (r.status === "cancel_requested") {
+      acts = `<button class="btn sm primary" onclick="cancelApprove(${r.id})">${t("btn.approveCancel")}</button>
+              <button class="btn sm danger" onclick="cancelReject(${r.id})">${t("btn.rejectCancel")}</button>`;
     }
     return `<tr>
-      <td>${r.id}</td>
+      <td>${esc(r.code || r.id)}</td>
       <td>${esc(tData('name', r.equipment_name))}</td>
       <td>${esc(r.user_name)}</td>
       <td>${userTypeTag(r.user_type)}</td>
@@ -312,6 +315,18 @@ async function cancel(id) {
   if (!confirm(t("confirm.cancelRes"))) return;
   try { await api(`/api/reservations/${id}/cancel`, { method: "POST" }); loadReservations(); loadStats(); }
   catch (err) { alert(err.message); }
+}
+async function cancelApprove(id) {
+  try {
+    const r = await api(`/api/reservations/${id}/cancel-approve`, { method: "POST" });
+    alert(r.message); loadReservations(); loadStats();
+  } catch (err) { alert(err.message); }
+}
+async function cancelReject(id) {
+  try {
+    const r = await api(`/api/reservations/${id}/cancel-reject`, { method: "POST" });
+    alert(r.message); loadReservations(); loadStats();
+  } catch (err) { alert(err.message); }
 }
 async function checkin(id) {
   if (!confirm(t("confirm.checkin"))) return;
@@ -451,7 +466,7 @@ function renderBoard(s) {
       <div class="num">${x.c}</div></div>`).join("")
     : `<div class="empty">${t("empty.board")}</div>`;
 
-  const order = ["pending", "approved", "in_use", "rejected", "cancelled", "used"];
+  const order = ["pending", "cancel_requested", "approved", "in_use", "rejected", "cancelled", "used"];
   const maxS = Math.max(1, ...order.map((k) => s.by_status[k] || 0));
   document.getElementById("statusDist").innerHTML = order.map((k) => {
     const c = s.by_status[k] || 0;

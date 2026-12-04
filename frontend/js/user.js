@@ -229,6 +229,8 @@ async function loadMine() {
   if (!list.length) { body.innerHTML = `<tr><td colspan="7" class="empty">${t("empty.reservations")}</td></tr>`; return; }
   body.innerHTML = list.map((r) => {
     let btn = "-";
+    const startMs = new Date((r.start_time || "").replace(" ", "T")).getTime();
+    const freeCancel = Number.isFinite(startMs) && Date.now() <= startMs - 30 * 60 * 1000;
     if (r.status === "pending" || r.status === "approved" || r.status === "in_use") {
       const login = r.status === "approved"
         ? `<button class="btn sm primary" onclick="checkin(${r.id})">${t("btn.checkin")}</button>`
@@ -236,10 +238,14 @@ async function loadMine() {
       const finish = r.status === "in_use"
         ? `<button class="btn sm primary" onclick="checkout(${r.id})">${t("btn.checkout")}</button>`
         : "";
-      btn = login + finish + `<button class="btn sm danger" onclick="cancelMine(${r.id})">${t("btn.cancel")}</button>`;
+      const canSelf = freeCancel && (r.status === "pending" || r.status === "approved");
+      const cancelBtn = canSelf
+        ? `<button class="btn sm danger" onclick="cancelMine(${r.id})">${t("btn.cancel")}</button>`
+        : `<button class="btn sm" onclick="requestCancel(${r.id})">${t("btn.requestCancel")}</button>`;
+      btn = login + finish + cancelBtn;
     }
     return `<tr>
-      <td data-label="${t("col.id")}">${r.id}</td>
+      <td data-label="${t("col.id")}">${esc(r.code || r.id)}</td>
       <td data-label="${t("col.equipment")}">${esc(tData('name', r.equipment_name))}</td>
       <td data-label="${t("col.start")}">${esc(r.start_time)}</td>
       <td data-label="${t("col.end")}">${esc(r.end_time)}</td>
@@ -252,8 +258,20 @@ async function loadMine() {
 
 async function cancelMine(id) {
   if (!confirm(t("confirm.cancelRes"))) return;
-  try { await api(`/api/reservations/${id}/cancel`, { method: "POST" }); loadMine(); }
-  catch (err) { alert(err.message); }
+  try {
+    const r = await api(`/api/reservations/${id}/cancel`, { method: "POST" });
+    alert(r.message || t("btn.cancel"));
+    loadMine();
+  } catch (err) { alert(err.message); }
+}
+
+async function requestCancel(id) {
+  if (!confirm(t("confirm.requestCancel"))) return;
+  try {
+    const r = await api(`/api/reservations/${id}/cancel`, { method: "POST" });
+    alert(r.message || t("btn.requestCancel"));
+    loadMine();
+  } catch (err) { alert(err.message); }
 }
 
 // 设备报修

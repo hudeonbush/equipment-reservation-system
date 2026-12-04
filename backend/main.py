@@ -97,13 +97,15 @@ class RegisterIn(BaseModel):
     real_name: str = ""
     phone: str = ""
     email: str
-    email_code: str
     user_type: str = "internal"  # internal 校内 / external 校外
     org_name: str = ""           # 校外：单位名称
     org_type: str = ""           # 校外：单位类型（高校/科研院所/企业/其他）
     department: str = ""         # 校内：院系
     student_id: str = ""         # 校内：学号/工号
     supervisor: str = ""         # 导师/课题组负责人
+    # 账号安全：密保提问（替代短信/邮箱验证码）
+    security_question: str = ""
+    security_answer: str = ""
 
     @field_validator("username")
     @classmethod
@@ -126,12 +128,19 @@ class RegisterIn(BaseModel):
             raise ValueError("请填写有效邮箱")
         return v.strip().lower()
 
-    @field_validator("email_code")
+    @field_validator("security_question")
     @classmethod
-    def _c(cls, v):
-        if not v or len(v) != 6 or not v.isdigit():
-            raise ValueError("验证码为 6 位数字")
-        return v
+    def _sq(cls, v):
+        if not v or len(v.strip()) < 2:
+            raise ValueError("请选择或填写密保问题")
+        return v.strip()
+
+    @field_validator("security_answer")
+    @classmethod
+    def _sa(cls, v):
+        if not v or len(v.strip()) < 2:
+            raise ValueError("密保答案至少 2 个字符")
+        return v.strip()
 
     @field_validator("user_type")
     @classmethod
@@ -255,20 +264,35 @@ def send_code(body: SendCodeIn, request: Request):
     return resp
 
 
-@app.post("/api/register")
-def register(body: RegisterIn):
-    """注册预约账号（需邮箱验证码）。
+def _answer_hash(ans: str) -> str:
+    """密保答案归一化哈希：忽略大小写与空白，避免用户因空格/大小写打不开账号。"""
+    norm = "".join((ans or "").strip().lower().split())
+    return hashlib.sha256(f"ers_ans:{norm}".encode()).hexdigest()
 
-    借鉴高校大型仪器共享平台（清华/武大）的校外用户审核机制：
-      - 校内用户（internal）：邮箱验证通过即生效，可直接预约；
-      - 校外用户（external）：邮箱验证通过后进入「待审核」，需管理员审核激活后才能预约。
+
+# 同一 IP 允许注册的账号上限（默认 3，可用环境变量 ERS_IP_REG_LIMIT 调整）
+IP_REG_LIMIT = int(os.environ.get("ERS_IP_REG_LIMIT", "3"))
+
+
+@app.post("/api/register")
+def register(body: RegisterIn, request: Request):
+    """注册预约账号。
+
+    账号安全口径（按要求取消短信/邮箱验证码）：
+      - 密保提问：注册时必填，作为找回密码的凭证；
+      - 唯一 IP 频控：同一 IP 注册数量达上限即拒绝，防止批量注册；
+      - 校内用户（internal）：注册即生效；校外用户（external）：需管理员审核激活。
     """
     if db.username_exists(body.username):
         raise HTTPException(status_code=409, detail="用户名已存在")
     if db.get_user_by_email(body.email):
         raise HTTPException(status_code=409, detail="该邮箱已被注册")
-    if not db.check_verify_code(body.email, "register", _code_hash(body.email_code)):
-        raise HTTPException(status_code=400, detail="验证码错误或已过期，请重新获取")
+    client_ip = ((request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+                 or (request.client.host if request.client else ""))
+    if db.count_users_by_ip(client_ip) >= IP_REG_LIMIT:
+        raise HTTPException(
+            status_code=429,
+            detail=f"同一网络已注册 {IP_REG_LIMIT} 个账号，已达上限，请联系管理员开通")
     is_external = body.user_type == "external"
     status = "pending" if is_external else "active"
     uid = db.create_user(
@@ -277,13 +301,60 @@ def register(body: RegisterIn):
         org_name=body.org_name, org_type=body.org_type,
         department=body.department, student_id=body.student_id,
         supervisor=body.supervisor,
+        security_question=body.security_question,
+        security_answer_hash=_answer_hash(body.security_answer),
+        register_ip=client_ip,
     )
-    db.set_email_verified(uid)
     msg = (
         "注册成功，请等待管理员审核激活后预约"
         if is_external else "注册成功，请登录"
     )
     return {"ok": True, "user_id": uid, "message": msg, "status": status}
+
+
+class ResetBySecurityIn(BaseModel):
+    username: str
+    answer: str
+    new_password: str
+
+    @field_validator("new_password")
+    @classmethod
+    def _p(cls, v):
+        if len(v) < 6:
+            raise ValueError("新密码至少 6 个字符")
+        return v
+
+    @field_validator("answer")
+    @classmethod
+    def _a(cls, v):
+        if not v or len(v.strip()) < 2:
+            raise ValueError("请填写密保答案")
+        return v.strip()
+
+
+@app.get("/api/security-question")
+def security_question(username: str):
+    """找回密码第一步：按用户名取出密保问题（不返回任何其他信息）。"""
+    u = db.get_user(username)
+    if not u or not u.get("security_answer_hash"):
+        raise HTTPException(status_code=404, detail="该账号未设置密保问题，请联系管理员重置密码")
+    return {"ok": True, "username": u["username"], "security_question": u.get("security_question") or "密保问题"}
+
+
+@app.post("/api/reset-by-security")
+def reset_by_security(body: ResetBySecurityIn):
+    """找回密码第二步：密保答案正确即重置密码；错误计入失败次数，5 次锁定 15 分钟。"""
+    u = db.get_user(body.username)
+    if not u or not u.get("security_answer_hash"):
+        raise HTTPException(status_code=404, detail="该账号未设置密保问题，请联系管理员重置密码")
+    if db.user_locked(u):
+        raise HTTPException(status_code=403, detail="账号已锁定（多次密保答案错误），请 15 分钟后再试")
+    if _answer_hash(body.answer) != u["security_answer_hash"]:
+        locked = db.record_login_fail(u["id"])
+        msg = "账号已锁定 15 分钟（多次密保答案错误）" if locked else "密保答案不正确"
+        raise HTTPException(status_code=400, detail=msg)
+    db.reset_user_password(u["id"], body.new_password)
+    return {"ok": True, "message": "密码已重置，请用新密码登录"}
 
 
 class ForgotPasswordIn(BaseModel):
@@ -638,10 +709,34 @@ def create_reservation(body: ReservationIn, user: dict = Depends(get_current_use
             status_code=409,
             detail=f"时间冲突：{conflict['real_name']} 已预约 {conflict['start_time']} ~ {conflict['end_time']}",
         )
-    rid = db.create_reservation(
-        user["id"], body.equipment_id, eq["name"], body.start_time, body.end_time, body.purpose
-    )
-    return {"ok": True, "id": rid, "message": "预约已提交，等待管理员审核"}
+    mine = db.check_user_conflict(user["id"], body.start_time, body.end_time)
+    if mine:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"你在此时段已有预约：{mine['equipment_name']} {mine['start_time']} ~ "
+                f"{mine['end_time']}，同一时段不能同时约两台设备"
+            ),
+        )
+    try:
+        rid, code = db.create_reservation(
+            user["id"], body.equipment_id, eq["name"], body.start_time, body.end_time, body.purpose
+        )
+    except db.ReservationConflict as e:
+        row = e.row
+        if e.kind == "equipment":
+            raise HTTPException(
+                status_code=409,
+                detail=f"时间冲突：{row.get('real_name', '')} 已预约 {row['start_time']} ~ {row['end_time']}",
+            )
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"你在此时段已有预约：{row.get('equipment_name', '')} {row['start_time']} ~ "
+                f"{row['end_time']}，同一时段不能同时约两台设备"
+            ),
+        )
+    return {"ok": True, "id": rid, "code": code, "message": "预约已提交，等待管理员审核"}
 
 
 @app.get("/api/reservations/mine")
@@ -664,9 +759,12 @@ def approve(rid: int, body: ApproveIn, admin: dict = Depends(require_admin)):
         raise HTTPException(status_code=404, detail="预约不存在")
     if r["status"] != "pending":
         raise HTTPException(status_code=400, detail="仅待审核预约可审批")
-    db.set_reservation_status(
-        rid, "approved", approver_id=admin["id"], approve_note=body.note, approved_at=db.now_str()
+    ok = db.set_reservation_status(
+        rid, "approved", expected="pending",
+        approver_id=admin["id"], approve_note=body.note, approved_at=db.now_str(),
     )
+    if not ok:
+        raise HTTPException(status_code=409, detail="预约状态已变化，请刷新后重新查看")
     return {"ok": True, "message": "已通过"}
 
 
@@ -677,23 +775,81 @@ def reject(rid: int, body: ApproveIn, admin: dict = Depends(require_admin)):
         raise HTTPException(status_code=404, detail="预约不存在")
     if r["status"] != "pending":
         raise HTTPException(status_code=400, detail="仅待审核预约可审批")
-    db.set_reservation_status(
-        rid, "rejected", approver_id=admin["id"], approve_note=body.note, approved_at=db.now_str()
+    ok = db.set_reservation_status(
+        rid, "rejected", expected="pending",
+        approver_id=admin["id"], approve_note=body.note, approved_at=db.now_str(),
     )
+    if not ok:
+        raise HTTPException(status_code=409, detail="预约状态已变化，请刷新后重新查看")
     return {"ok": True, "message": "已驳回"}
+
+
+CANCEL_FREE_MINUTES = 30  # 距开始不足该分钟数后，用户取消须管理员审批
 
 
 @app.post("/api/reservations/{rid}/cancel")
 def cancel(rid: int, user: dict = Depends(get_current_user)):
+    """取消预约。
+
+    规则：距预约开始 30 分钟以上，用户可自助取消；进入 30 分钟窗口或已开始后，
+    用户只能提交取消申请，须管理员审批；管理员可直接取消。
+    """
     r = db.get_reservation(rid)
     if not r:
         raise HTTPException(status_code=404, detail="预约不存在")
     if r["user_id"] != user["id"] and user["role"] != "admin":
         raise HTTPException(status_code=403, detail="无权取消该预约")
-    if r["status"] in ("used", "cancelled"):
+    if r["status"] in ("used", "cancelled", "rejected"):
         raise HTTPException(status_code=400, detail="该预约已结束，无法取消")
-    db.set_reservation_status(rid, "cancelled")
-    return {"ok": True, "message": "已取消"}
+    if r["status"] == "cancel_requested":
+        raise HTTPException(status_code=400, detail="该预约已提交取消申请，等待管理员审批")
+
+    start = _parse_dt(r["start_time"])
+    free_until = start - timedelta(minutes=CANCEL_FREE_MINUTES) if start else None
+    self_service = user["role"] == "admin" or (free_until is not None and datetime.now() <= free_until)
+    if self_service:
+        ok = db.set_reservation_status(rid, "cancelled", expected=r["status"])
+        msg = "已取消预约"
+    else:
+        ok = db.set_reservation_status(
+            rid, "cancel_requested", expected=r["status"], pre_status=r["status"])
+        msg = (f"距开始不足 {CANCEL_FREE_MINUTES} 分钟，已提交取消申请，请等待管理员审批")
+    if not ok:
+        raise HTTPException(status_code=409, detail="预约状态已变化，请刷新后重新查看")
+    return {"ok": True, "message": msg, "self_service": self_service}
+
+
+@app.post("/api/reservations/{rid}/cancel-approve")
+def cancel_approve(rid: int, admin: dict = Depends(require_admin)):
+    """管理员同意取消申请。"""
+    r = db.get_reservation(rid)
+    if not r:
+        raise HTTPException(status_code=404, detail="预约不存在")
+    if r["status"] != "cancel_requested":
+        raise HTTPException(status_code=400, detail="该预约没有待审批的取消申请")
+    ok = db.set_reservation_status(
+        rid, "cancelled", expected="cancel_requested",
+        approver_id=admin["id"], approve_note="同意取消", approved_at=db.now_str())
+    if not ok:
+        raise HTTPException(status_code=409, detail="预约状态已变化，请刷新后重新查看")
+    return {"ok": True, "message": "已同意取消"}
+
+
+@app.post("/api/reservations/{rid}/cancel-reject")
+def cancel_reject(rid: int, admin: dict = Depends(require_admin)):
+    """管理员驳回取消申请，预约恢复原状态。"""
+    r = db.get_reservation(rid)
+    if not r:
+        raise HTTPException(status_code=404, detail="预约不存在")
+    if r["status"] != "cancel_requested":
+        raise HTTPException(status_code=400, detail="该预约没有待审批的取消申请")
+    back = r.get("pre_status") or "approved"
+    ok = db.set_reservation_status(
+        rid, back, expected="cancel_requested",
+        approver_id=admin["id"], approve_note="驳回取消申请", approved_at=db.now_str())
+    if not ok:
+        raise HTTPException(status_code=409, detail="预约状态已变化，请刷新后重新查看")
+    return {"ok": True, "message": "已驳回取消申请，预约恢复原状态"}
 
 
 @app.post("/api/reservations/{rid}/complete")
@@ -703,11 +859,28 @@ def complete(rid: int, admin: dict = Depends(require_admin)):
         raise HTTPException(status_code=404, detail="预约不存在")
     if r["status"] not in ("approved", "in_use"):
         raise HTTPException(status_code=400, detail="仅已通过/使用中的预约可标记完成")
-    db.set_reservation_status(rid, "used")
+    ok = db.set_reservation_status(rid, "used", expected_any=("approved", "in_use"))
+    if not ok:
+        raise HTTPException(status_code=409, detail="预约状态已变化，请刷新后重新查看")
     return {"ok": True, "message": "已标记完成"}
 
 
 # ----------------------------- 设备登录（签到 / 签退） -----------------------------
+def _parse_dt(value: str):
+    """兼容 'YYYY-MM-DD HH:MM' / 'YYYY-MM-DD HH:MM:SS' / ISO 的本地时间解析。"""
+    if not value:
+        return None
+    for f in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M"):
+        try:
+            return datetime.strptime(value.strip(), f)
+        except (ValueError, TypeError):
+            continue
+    return None
+
+
+CHECKIN_EARLY_MINUTES = 30  # 允许在预约开始前多少分钟签到
+
+
 @app.post("/api/reservations/{rid}/checkin")
 def checkin(rid: int, user: dict = Depends(get_current_user)):
     r = db.get_reservation(rid)
@@ -717,7 +890,38 @@ def checkin(rid: int, user: dict = Depends(get_current_user)):
         raise HTTPException(status_code=403, detail="无权操作该预约")
     if r["status"] != "approved":
         raise HTTPException(status_code=400, detail="仅已通过预约可登录设备")
-    db.set_reservation_status(rid, "in_use", checkin_at=db.now_str())
+
+    start, end = _parse_dt(r["start_time"]), _parse_dt(r["end_time"])
+    if start and end:
+        now = datetime.now()
+        if now < start - timedelta(minutes=CHECKIN_EARLY_MINUTES):
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"还未到签到时间：可在预约开始前 {CHECKIN_EARLY_MINUTES} 分钟内签到"
+                    f"（预约 {r['start_time']} ~ {r['end_time']}）"
+                ),
+            )
+        if now >= end:
+            raise HTTPException(
+                status_code=400,
+                detail=f"预约时段已结束（{r['end_time']}），无法签到，请重新预约",
+            )
+
+    if user["role"] != "admin":
+        active = db.list_my(user["id"], "in_use")
+        if active:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"你还有未结束的使用记录（{active[0]['equipment_name']} "
+                    f"{active[0]['start_time']} ~ {active[0]['end_time']}），请先结束再签到"
+                ),
+            )
+
+    ok = db.set_reservation_status(rid, "in_use", expected="approved", checkin_at=db.now_str())
+    if not ok:
+        raise HTTPException(status_code=409, detail="预约状态已变化，请刷新后重新查看")
     return {"ok": True, "message": "已登录设备，开始使用"}
 
 
@@ -730,7 +934,9 @@ def checkout(rid: int, user: dict = Depends(get_current_user)):
         raise HTTPException(status_code=403, detail="无权操作该预约")
     if r["status"] != "in_use":
         raise HTTPException(status_code=400, detail="仅使用中的预约可结束")
-    db.set_reservation_status(rid, "used", checkout_at=db.now_str())
+    ok = db.set_reservation_status(rid, "used", expected="in_use", checkout_at=db.now_str())
+    if not ok:
+        raise HTTPException(status_code=409, detail="预约状态已变化，请刷新后重新查看")
     return {"ok": True, "message": "已结束使用"}
 
 

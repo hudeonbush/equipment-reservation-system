@@ -2,7 +2,7 @@
 const TOKEN_KEY = "ers_token";
 const USER_KEY = "ers_user";
 
-const RES_TAG = { pending: "orange", approved: "green", in_use: "inuse", rejected: "red", cancelled: "gray", used: "gray" };
+const RES_TAG = { pending: "orange", approved: "green", in_use: "inuse", cancel_requested: "orange", rejected: "red", cancelled: "gray", used: "gray" };
 const EQUIP_TAG = { available: "green", maintenance: "orange", disabled: "red" };
 // 三角色账号体系：用户类型 + 账号状态（借鉴高校共享平台）
 const USER_TYPE_TAG = { internal: "green", external: "inuse" };
