@@ -97,8 +97,14 @@ async function loadAdminSchedule() {
   document.getElementById("ttRange").textContent =
     `${Timetable.ymd(ttWeekStart)} ~ ${Timetable.ymd(new Date(ttWeekStart.getTime() + 6 * 86400000))}（${rows.length} 条）`;
   detail.innerHTML = "";
+  const sum = document.getElementById("ttSummary");
+  if (sum) {
+    const st = { pending: "待审核", approved: "已通过", in_use: "使用中", cancel_requested: "取消申请中" };
+    sum.innerHTML = rows.slice().sort((a, b) => (a.start_time > b.start_time ? 1 : -1)).slice(0, 4).map((r) =>
+      `<span class="tt-sum"><b>${esc((r.start_time || "").slice(5, 16))}</b>${esc(r.user_name || "-")}<i>${esc(st[r.status] || r.status)}</i></span>`).join("");
+  }
   if (!rows.length) { box.innerHTML = `<div class="tt-empty">${t("tt.none")}</div>`; return; }
-  box.innerHTML = `<div class="tt-wrap" style="--tt-h:560px"><div id="ttAdminBox"></div></div>`;
+  box.innerHTML = `<div class="tt-wrap" style="--tt-h:460px"><div id="ttAdminBox"></div></div>`;
   Timetable.render(document.getElementById("ttAdminBox"), rows, {
     mode: "admin",
     weekStart: ttWeekStart,

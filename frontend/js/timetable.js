@@ -122,21 +122,6 @@
       (mode === "user" ? '<span class="tt-private">' + esc(g.t ? g.t("tt.hintUser") : "") + '</span>' : '<span class="tt-private">' + esc(g.t ? g.t("tt.hintAdmin") : "") + '</span>') +
       '</div></div>';
 
-    // 自动定位到本周最早的预约，避免一屏空白
-    try {
-      var sc = el.querySelector(".tt-scroll");
-      if (sc && (rows || []).length) {
-        var firstMin = 9999;
-        (rows || []).forEach(function (r) {
-          var s = parse(r.start_time);
-          if (ymd(s) >= ymd(days[0]) && ymd(s) <= ymd(days[6])) {
-            firstMin = Math.min(firstMin, s.getHours() * 60 + s.getMinutes() - H0 * 60);
-          }
-        });
-        if (firstMin < 9999) sc.scrollTop = Math.max(0, (firstMin / SPAN) * sc.clientHeight - 60);
-      }
-    } catch (e) {}
-
     if (opts.onClick) {
       el.querySelectorAll(".tt-block").forEach(function (b) {
         b.setAttribute("data-clickable", "1");
