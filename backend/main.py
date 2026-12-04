@@ -270,8 +270,9 @@ def _answer_hash(ans: str) -> str:
     return hashlib.sha256(f"ers_ans:{norm}".encode()).hexdigest()
 
 
-# 同一 IP 允许注册的账号上限（默认 3，可用环境变量 ERS_IP_REG_LIMIT 调整）
-IP_REG_LIMIT = int(os.environ.get("ERS_IP_REG_LIMIT", "3"))
+# 同一 IP 允许注册的账号上限（默认 1，即一个网络只能注册一个账号）
+# 校园网多人共用一个出口 IP 时会被误伤，可用环境变量 ERS_IP_REG_LIMIT 调大
+IP_REG_LIMIT = int(os.environ.get("ERS_IP_REG_LIMIT", "1"))
 
 
 @app.post("/api/register")
@@ -292,7 +293,7 @@ def register(body: RegisterIn, request: Request):
     if db.count_users_by_ip(client_ip) >= IP_REG_LIMIT:
         raise HTTPException(
             status_code=429,
-            detail=f"同一网络已注册 {IP_REG_LIMIT} 个账号，已达上限，请联系管理员开通")
+            detail=f"该网络已注册过账号（同一 IP 上限 {IP_REG_LIMIT} 个），不能重复注册，请联系管理员")
     is_external = body.user_type == "external"
     status = "pending" if is_external else "active"
     uid = db.create_user(
@@ -816,7 +817,8 @@ def cancel(rid: int, user: dict = Depends(get_current_user)):
         msg = (f"距开始不足 {CANCEL_FREE_MINUTES} 分钟，已提交取消申请，请等待管理员审批")
     if not ok:
         raise HTTPException(status_code=409, detail="预约状态已变化，请刷新后重新查看")
-    return {"ok": True, "message": msg, "self_service": self_service}
+    return {"ok": True, "message": msg, "self_service": self_service,
+            "status": "cancelled" if self_service else "cancel_requested"}
 
 
 @app.post("/api/reservations/{rid}/cancel-approve")
