@@ -18,14 +18,16 @@ async function api(path, opts = {}) {
   const token = getToken();
   if (token) headers["X-Auth-Token"] = token;
   const res = await fetch(path, Object.assign({ headers }, opts));
-  if (res.status === 401) {
+  const data = await res.json().catch(() => ({}));
+  // 登录/注册接口的 401 是「账号密码错误」等业务提示，不能当作会话过期处理
+  const isAuthEntry = /^\/api\/(admin\/login|login|register|reset-by-security|reset-password)$/.test(path);
+  if (res.status === 401 && !isAuthEntry) {
     clearAuth();
     if (!location.pathname.endsWith("index.html") && location.pathname !== "/") {
       location.href = "/index.html";
     }
     throw new Error(t("err.sessionExpired"));
   }
-  const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.detail || t("err.requestFailed"));
   return data;
 }

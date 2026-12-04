@@ -515,8 +515,9 @@ def login(body: LoginIn):
         raise HTTPException(status_code=403, detail="账号已锁定（多次密码错误），请 15 分钟后再试")
     if not db.verify_pwd(body.password, u["password_hash"]):
         locked = db.record_login_fail(u["id"])
-        msg = "账号已锁定 15 分钟（多次密码错误）" if locked else "用户名或密码错误"
-        raise HTTPException(status_code=401, detail=msg)
+        if locked:
+            raise HTTPException(status_code=403, detail="账号已锁定 15 分钟（多次密码错误），请稍后再试")
+        raise HTTPException(status_code=401, detail="用户名或密码错误")
     db.reset_login_fails(u["id"])
     if u["status"] == "pending":
         raise HTTPException(status_code=403, detail="账号正在审核中，请等待管理员激活")
