@@ -104,7 +104,7 @@ async function loadEquip() {
   body.innerHTML = list.map((e) => `
     <tr>
       <td>${e.id}</td>
-      <td>${esc(tData('name', e.name))}</td>
+      <td><div class="eq-name-cell">${e.has_image ? `<img class="eq-thumb" src="/api/equipment/${e.id}/image?kind=device" alt="" />` : `<span class="eq-thumb ph"></span>`}${esc(tData('name', e.name))}</div></td>
       <td>${esc(tCat(e.category))}</td>
       <td>${esc(e.model)}</td>
       <td>${esc(tData('loc', e.location))}</td>
@@ -115,6 +115,56 @@ async function loadEquip() {
         <button class="btn sm danger" onclick="deleteEquip(${e.id})">${t("btn.delete")}</button>
       </td>
     </tr>`).join("");
+}
+
+let eqMedia = { image: "", screen: "" };   // 本次新选的图片（dataURL）
+let eqClear = { image: false, screen: false }; // 是否要求删除已有图片
+
+function renderEqPreview(kind, url) {
+  const box = document.getElementById(kind === "screen" ? "eqScreenPreview" : "eqImagePreview");
+  box.innerHTML = url
+    ? `<img class="thumb-lg" src="${url}" alt="" /><button class="btn sm" type="button" onclick="clearEqImage('${kind}')">${t("btn.removeImg")}</button>`
+    : `<span class="hint">${t("equip.noImage")}</span>`;
+}
+
+function clearEqImage(kind) {
+  eqMedia[kind] = "";
+  eqClear[kind] = true;
+  const file = document.getElementById(kind === "screen" ? "eqScreenFile" : "eqImageFile");
+  if (file) file.value = "";
+  renderEqPreview(kind, "");
+}
+
+// 图片压缩：最长边 1280/960，JPEG 质量 0.82，通常 100~300KB，便于入库
+function compressImage(file, cb) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const maxW = 1280, maxH = 960;
+      const k = Math.min(1, maxW / Math.max(1, img.width), maxH / Math.max(1, img.height));
+      const cv = document.createElement("canvas");
+      cv.width = Math.round(img.width * k);
+      cv.height = Math.round(img.height * k);
+      cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+      cb(cv.toDataURL("image/jpeg", 0.82));
+    };
+    img.onerror = () => cb("");
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function pickEqImage(ev, kind) {
+  const f = ev.target.files && ev.target.files[0];
+  if (!f) return;
+  if (!/^image\//.test(f.type)) { alert(t("err.notImage")); return; }
+  compressImage(f, (dataUrl) => {
+    if (!dataUrl) { alert(t("err.imageRead")); return; }
+    eqMedia[kind] = dataUrl;
+    eqClear[kind] = false;
+    renderEqPreview(kind, dataUrl);
+  });
 }
 
 function openEquipModal(id) {
@@ -133,11 +183,25 @@ function openEquipModal(id) {
       document.getElementById("eqState").value = e.status;
       document.getElementById("eqManager").value = e.manager || "";
       document.getElementById("eqDesc").value = e.description || "";
+      document.getElementById("eqSpecs").value = e.specs || "";
+      document.getElementById("eqContact").value = e.contact || "";
+      eqMedia = { image: "", screen: "" };
+      eqClear = { image: false, screen: false };
+      document.getElementById("eqImageFile").value = "";
+      document.getElementById("eqScreenFile").value = "";
+      renderEqPreview("image", e.has_image ? `/api/equipment/${e.id}/image?kind=device&t=${Date.now()}` : "");
+      renderEqPreview("screen", e.has_screen ? `/api/equipment/${e.id}/image?kind=screen&t=${Date.now()}` : "");
     });
   } else {
     document.getElementById("eqModalTitle").textContent = t("equip.modalNew");
-    ["eqId", "eqName", "eqCategory", "eqModel", "eqLocation", "eqManager", "eqDesc"].forEach((i) => (document.getElementById(i).value = ""));
+    ["eqId", "eqName", "eqCategory", "eqModel", "eqLocation", "eqManager", "eqDesc", "eqSpecs", "eqContact"].forEach((i) => (document.getElementById(i).value = ""));
     document.getElementById("eqState").value = "available";
+    eqMedia = { image: "", screen: "" };
+    eqClear = { image: false, screen: false };
+    document.getElementById("eqImageFile").value = "";
+    document.getElementById("eqScreenFile").value = "";
+    renderEqPreview("image", "");
+    renderEqPreview("screen", "");
   }
   m.classList.add("show");
 }
@@ -153,6 +217,12 @@ async function saveEquip() {
     status: document.getElementById("eqState").value,
     manager: document.getElementById("eqManager").value.trim(),
     description: document.getElementById("eqDesc").value.trim(),
+    specs: document.getElementById("eqSpecs").value.trim(),
+    contact: document.getElementById("eqContact").value.trim(),
+    image_b64: eqMedia.image || "",
+    screen_b64: eqMedia.screen || "",
+    clear_image: !!eqClear.image,
+    clear_screen: !!eqClear.screen,
   };
   const msg = document.getElementById("eqMsg");
   if (!payload.name) { msg.className = "msg err"; msg.textContent = t("err.equipNameRequired"); return; }

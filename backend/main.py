@@ -11,7 +11,9 @@
 管理员审批的是 app 库里真实预约人的预约，不是模板数据。
 """
 import os
+import re
 import time
+import base64
 import hashlib
 from datetime import datetime, timedelta
 from fastapi import FastAPI, Depends, HTTPException, Header, Request, Response
@@ -163,6 +165,16 @@ class EquipmentIn(BaseModel):
     status: str = "available"
     manager: str = ""
     description: str = ""
+    # 展示资料：技术参数（多行「参数名: 值」）、联系方式（电话/邮箱/办公室）
+    specs: str = ""
+    contact: str = ""
+    # 图片以 dataURL/base64 提交；留空表示保持原图不变，clear_* 表示删除原图
+    image_b64: str = ""
+    image_mime: str = ""
+    screen_b64: str = ""
+    screen_mime: str = ""
+    clear_image: bool = False
+    clear_screen: bool = False
 
 
 class ReservationIn(BaseModel):
@@ -176,12 +188,53 @@ class ApproveIn(BaseModel):
     note: str = ""
 
 
+_IMG_MAX_BYTES = 3 * 1024 * 1024
+_IMG_MIMES = {"image/png", "image/jpeg", "image/jpg", "image/webp", "image/gif"}
+
+
+def _decode_img(b64: str, mime: str):
+    """把前端上传的 dataURL/base64 解成二进制；非法数据直接拒绝。"""
+    raw = (b64 or "").strip()
+    if not raw:
+        return None, None
+    if raw.startswith("data:"):
+        head, _, payload = raw.partition(",")
+        m = re.match(r"data:([^;]+)", head)
+        if m:
+            mime = m.group(1)
+        raw = payload
+    try:
+        data = base64.b64decode(raw, validate=True)
+    except Exception:
+        raise HTTPException(status_code=400, detail="图片数据无法解析，请重新上传")
+    if not data:
+        return None, None
+    if len(data) > _IMG_MAX_BYTES:
+        raise HTTPException(status_code=413, detail="图片过大，请压缩到 3MB 以内再上传")
+    if (mime or "").lower() not in _IMG_MIMES:
+        mime = "image/png"
+    return data, ("image/jpeg" if mime.lower() == "image/jpg" else mime.lower())
+
+
 def _equip_fields(body: EquipmentIn) -> dict:
-    return {
+    f = {
         "name": body.name, "category": body.category, "model": body.model,
         "location": body.location, "status": body.status, "manager": body.manager,
         "description": body.description,
+        "specs": (body.specs or "").strip()[:4000],
+        "contact": (body.contact or "").strip()[:200],
     }
+    img, mime = _decode_img(body.image_b64, body.image_mime)
+    if img:
+        f["image_data"], f["image_mime"] = img, mime
+    elif body.clear_image:
+        f["image_data"], f["image_mime"] = None, None
+    scr, smime = _decode_img(body.screen_b64, body.screen_mime)
+    if scr:
+        f["screen_data"], f["screen_mime"] = scr, smime
+    elif body.clear_screen:
+        f["screen_data"], f["screen_mime"] = None, None
+    return f
 
 
 # ----------------------------- 鉴权接口 -----------------------------
@@ -576,6 +629,16 @@ def equipment_detail(eid: int, user: dict = Depends(get_current_user)):
     eq["schedule"] = db.equipment_schedule(eid)
     eq["usage_history"] = db.equipment_usage_history(eid)
     return eq
+
+
+@app.get("/api/equipment/{eid}/image", include_in_schema=False)
+def equipment_image(eid: int, kind: str = "device"):
+    """设备展示图：kind=device 设备外观图 / kind=screen 平台界面截图。"""
+    data, mime = db.get_equipment_image(eid, "screen" if kind == "screen" else "device")
+    if not data:
+        raise HTTPException(status_code=404, detail="该设备尚未上传图片")
+    return Response(content=data, media_type=mime,
+                    headers={"Cache-Control": "no-cache"})
 
 
 @app.post("/api/equipment")

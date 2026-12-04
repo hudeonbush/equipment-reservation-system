@@ -20,7 +20,7 @@ import hashlib
 from datetime import datetime, timedelta
 
 from sqlalchemy import (
-    create_engine, MetaData, Table, Column, Integer, String, Text,
+    create_engine, MetaData, Table, Column, Integer, String, Text, LargeBinary,
     select, insert, update, delete, func, or_, and_, text,
 )
 from sqlalchemy.engine import Engine
@@ -146,6 +146,14 @@ equipment = Table(
     Column("status", String(20), server_default="available"),
     Column("manager", String(64)),
     Column("description", Text),
+    # 设备展示资料（管理员可上传）：设备外观图 / 平台界面截图，二进制直接入库，
+    # 免费云实例重启或迁移后图片不丢；技术参数与联系方式供用户端查看
+    Column("image_data", LargeBinary),
+    Column("image_mime", String(40)),
+    Column("screen_data", LargeBinary),
+    Column("screen_mime", String(40)),
+    Column("specs", Text),
+    Column("contact", String(200)),
     Column("created_at", String(20)),
 )
 settings = Table(
@@ -609,8 +617,20 @@ def count_pending_repairs() -> int:
 
 
 # ----------------------------- 设备目录（admin 库） -----------------------------
+# 对外字段：不返回图片二进制本身（避免列表接口臃肿），只给是否已上传的标记，
+# 图片由 /api/equipment/{id}/image 单独提供
+_EQUIP_PUBLIC_COLS = [
+    equipment.c.id, equipment.c.name, equipment.c.category, equipment.c.model,
+    equipment.c.location, equipment.c.status, equipment.c.manager,
+    equipment.c.description, equipment.c.specs, equipment.c.contact,
+    equipment.c.created_at,
+    equipment.c.image_data.isnot(None).label("has_image"),
+    equipment.c.screen_data.isnot(None).label("has_screen"),
+]
+
+
 def list_equipment(kw: str = "", status: str = "", category: str = "") -> list:
-    stmt = select(equipment)
+    stmt = select(*_EQUIP_PUBLIC_COLS)
     if kw:
         like = f"%{kw}%"
         stmt = stmt.where(or_(
@@ -635,8 +655,19 @@ def equipment_categories() -> list:
 
 def get_equipment(eid: int):
     with admin_engine.connect() as c:
-        r = c.execute(select(equipment).where(equipment.c.id == eid)).mappings().first()
+        r = c.execute(select(*_EQUIP_PUBLIC_COLS).where(equipment.c.id == eid)).mappings().first()
     return dict(r) if r else None
+
+
+def get_equipment_image(eid: int, kind: str = "device"):
+    """取设备图片二进制：kind=device 外观图 / screen 平台界面截图。"""
+    col = equipment.c.screen_data if kind == "screen" else equipment.c.image_data
+    mime_col = equipment.c.screen_mime if kind == "screen" else equipment.c.image_mime
+    with admin_engine.connect() as c:
+        r = c.execute(select(col, mime_col).where(equipment.c.id == eid)).first()
+    if not r or not r[0]:
+        return None, None
+    return bytes(r[0]), (r[1] or "image/png")
 
 
 def equipment_schedule(eid: int, days: int = 7) -> list:
@@ -987,6 +1018,26 @@ def _migrate() -> None:
             else:
                 c.execute(text("ALTER TABLE equipment ADD COLUMN category VARCHAR(40) DEFAULT '其他'"))
         print("[migrate] equipment 表新增列: category")
+
+    # 设备展示资料：外观图/界面截图（二进制）、技术参数、联系方式
+    blob_ddl = "BYTEA" if USE_PG else "BLOB"
+    eq_new_cols = {
+        "image_data": blob_ddl,
+        "image_mime": "VARCHAR(40)",
+        "screen_data": blob_ddl,
+        "screen_mime": "VARCHAR(40)",
+        "specs": "TEXT",
+        "contact": "VARCHAR(200)",
+    }
+    for col, ddl in eq_new_cols.items():
+        if col in eq_existing:
+            continue
+        with admin_engine.begin() as c:
+            if USE_PG:
+                c.execute(text(f'ALTER TABLE "{ADMIN_SCHEMA}"."equipment" ADD COLUMN {col} {ddl}'))
+            else:
+                c.execute(text(f"ALTER TABLE equipment ADD COLUMN {col} {ddl}"))
+        print(f"[migrate] equipment 表新增列: {col}")
 
     rp_existing = _columns(app_engine, "repairs", APP_SCHEMA)
     if "pre_status" not in rp_existing:

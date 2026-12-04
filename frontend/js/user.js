@@ -83,7 +83,7 @@ function renderEquipTable(list, bodyId, emptyText) {
       : `<span class="tag ${EQUIP_TAG[e.status]}">${t("equip_status." + e.status)}</span>`;
     return `<tr>
       <td data-label="${t("col.fav")}">${favBtn(e.id)}</td>
-      <td data-label="${t("col.name")}"><a href="javascript:void(0)" onclick="openEquipDetail(${e.id})">${esc(tData('name', e.name))}</a></td>
+      <td data-label="${t("col.name")}"><div class="eq-name-cell">${e.has_image ? `<img class="eq-thumb" src="/api/equipment/${e.id}/image?kind=device" alt="" />` : `<span class="eq-thumb ph"></span>`}<a href="javascript:void(0)" onclick="openEquipDetail(${e.id})">${esc(tData('name', e.name))}</a></div></td>
       <td data-label="${t("col.category")}">${esc(tCat(e.category))}</td>
       <td data-label="${t("col.model")}">${esc(e.model)}</td>
       <td data-label="${t("col.location")}">${esc(tData('loc', e.location))}</td>
@@ -101,13 +101,20 @@ async function openEquipDetail(id) {
   const d = await api(`/api/equipment/${id}`);
   curDetail = d;
   document.getElementById("detailName").textContent = tData('name', d.name);
+  const media = document.getElementById("detailMedia");
+  media.style.display = (d.has_image || d.has_screen) ? "grid" : "none";
+  media.innerHTML = `
+    ${d.has_image ? `<figure><img src="/api/equipment/${d.id}/image?kind=device&t=${Date.now()}" alt=""><figcaption>${t("detail.deviceImage")}</figcaption></figure>` : ""}
+    ${d.has_screen ? `<figure><img src="/api/equipment/${d.id}/image?kind=screen&t=${Date.now()}" alt=""><figcaption>${t("detail.screenImage")}</figcaption></figure>` : ""}`;
   document.getElementById("detailInfo").innerHTML = `
     <div class="d-item"><span class="d-k">${t("col.category")}</span><span class="d-v">${esc(tCat(d.category))}</span></div>
     <div class="d-item"><span class="d-k">${t("col.model")}</span><span class="d-v">${esc(d.model || "-")}</span></div>
     <div class="d-item"><span class="d-k">${t("col.location")}</span><span class="d-v">${esc(tData('loc', d.location) || "-")}</span></div>
     <div class="d-item"><span class="d-k">${t("col.status")}</span><span class="d-v">${equipTag(d.status)}</span></div>
     <div class="d-item"><span class="d-k">${t("col.manager")}</span><span class="d-v">${esc(tData('owner', d.manager) || "-")}</span></div>
-    <div class="d-item full"><span class="d-k">${t("col.desc")}</span><span class="d-v">${esc(tData('desc', d.description) || "-")}</span></div>`;
+    <div class="d-item full"><span class="d-k">${t("col.desc")}</span><span class="d-v">${esc(tData('desc', d.description) || "-")}</span></div>
+    ${d.specs ? `<div class="d-item full"><span class="d-k">${t("detail.specs")}</span><span class="d-v spec-text">${esc(d.specs).replace(/\n/g, "<br>")}</span></div>` : ""}
+    ${d.contact ? `<div class="d-item full"><span class="d-k">${t("detail.contact")}</span><span class="d-v">${esc(d.contact)}</span></div>` : ""}`;
   const sch = document.getElementById("detailSchedule");
   if (!d.schedule.length) {
     sch.innerHTML = `<div class="empty">${t("empty.noSchedule")}</div>`;

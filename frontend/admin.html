@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title data-i18n="title.admin">管理后台 · 实验设备预约系统</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-  <link rel="stylesheet" href="/css/style.css?v=20261204" />
+  <link rel="stylesheet" href="/css/style.css?v=20261204c" />
 </head>
 <body>
   <!-- 管理员独立登录闸门：未登录只显示此登录框，预约人前台看不到任何管理员入口 -->
@@ -219,6 +219,16 @@
       </div>
       <div class="field"><label data-i18n="equip.manager">负责人</label><input id="eqManager" /></div>
       <div class="field"><label data-i18n="col.desc">描述</label><textarea id="eqDesc" rows="3"></textarea></div>
+      <div class="field"><label data-i18n="equip.specs">技术参数</label><textarea id="eqSpecs" rows="4" placeholder="每行一个参数，如：分辨率: 1 nm" data-i18n-ph="equip.specsPh"></textarea></div>
+      <div class="field"><label data-i18n="equip.contact">联系方式</label><input id="eqContact" placeholder="负责人电话 / 邮箱 / 办公室" data-i18n-ph="equip.contactPh" /></div>
+      <div class="field"><label data-i18n="equip.image">设备图示</label>
+        <input type="file" id="eqImageFile" accept="image/*" onchange="pickEqImage(event, 'image')" />
+        <div class="thumb-row" id="eqImagePreview"></div>
+      </div>
+      <div class="field"><label data-i18n="equip.screen">平台界面截图</label>
+        <input type="file" id="eqScreenFile" accept="image/*" onchange="pickEqImage(event, 'screen')" />
+        <div class="thumb-row" id="eqScreenPreview"></div>
+      </div>
       <div class="msg" id="eqMsg"></div>
       <div class="acts">
         <button class="btn" onclick="closeEqModal()" data-i18n="btn.cancel">取消</button>
@@ -284,8 +294,8 @@
 
   </div><!-- /adminDash -->
 
-  <script src="/js/i18n.js?v=20261204"></script>
-  <script src="/js/common.js?v=20261204"></script>
-  <script src="/js/admin.js?v=20261204"></script>
+  <script src="/js/i18n.js?v=20261204c"></script>
+  <script src="/js/common.js?v=20261204c"></script>
+  <script src="/js/admin.js?v=20261204c"></script>
 </body>
 </html>
