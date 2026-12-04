@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title data-i18n="title.admin">管理后台 · 实验设备预约系统</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-  <link rel="stylesheet" href="/css/style.css?v=20261204g" />
+  <link rel="stylesheet" href="/css/style.css?v=20261204h" />
 </head>
 <body>
   <!-- 管理员独立登录闸门：未登录只显示此登录框，预约人前台看不到任何管理员入口 -->
@@ -149,6 +149,21 @@
 
     <!-- 账号管理 -->
     <div class="panel" id="p-users">
+      <div class="reg-entry">
+        <div class="reg-entry-main">
+          <div class="reg-entry-title" data-i18n="admin.regTitle">新用户注册入口</div>
+          <div class="reg-entry-hint" data-i18n="admin.regHint">把这个地址发给需要预约的师生，他们自助注册：校内用户注册后立即可预约；校外用户注册后需在此审批激活。</div>
+          <div class="reg-entry-row">
+            <input class="reg-url" id="regUrl" readonly />
+            <button class="btn sm" type="button" onclick="copyRegUrl()" data-i18n="admin.regCopy">复制链接</button>
+            <button class="btn primary sm" type="button" onclick="openRegPage()" data-i18n="admin.regOpen">打开注册页</button>
+          </div>
+          <div class="reg-entry-meta">
+            <span data-i18n="admin.regIp">同一网络（IP）只能注册 1 个账号</span>
+            <span id="regUserCount"></span>
+          </div>
+        </div>
+      </div>
       <div class="toolbar">
         <input class="search" id="uKw" placeholder="搜索 用户名/姓名/单位/院系" data-i18n-ph="search.user" oninput="loadUsers()" />
         <select id="uType" onchange="loadUsers()">
@@ -327,8 +342,8 @@
 
   </div><!-- /adminDash -->
 
-  <script src="/js/i18n.js?v=20261204g"></script>
-  <script src="/js/common.js?v=20261204g"></script>
-  <script src="/js/admin.js?v=20261204g"></script>
+  <script src="/js/i18n.js?v=20261204h"></script>
+  <script src="/js/common.js?v=20261204h"></script>
+  <script src="/js/admin.js?v=20261204h"></script>
 </body>
 </html>

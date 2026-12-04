@@ -63,7 +63,7 @@ function switchPanel(p) {
   document.querySelectorAll(".panel").forEach((el) => el.classList.toggle("active", el.id === "p-" + p));
   if (p === "board") loadStats(true);
   if (p === "approve") loadReservations();
-  if (p === "users") loadUsers();
+  if (p === "users") { fillRegEntry(); loadUsers(); }
   if (p === "repairs") loadRepairs();
   if (p === "notice") loadNotices();
 }
@@ -301,6 +301,45 @@ async function loadReservations() {
 }
 
 // 账号管理
+function regUrlValue() {
+  return location.origin + "/index.html";
+}
+
+async function fillRegEntry() {
+  const el = document.getElementById("regUrl");
+  if (el) el.value = regUrlValue();
+  try {
+    const s = await api("/api/stats");
+    const c = document.getElementById("regUserCount");
+    if (c) c.textContent = t("admin.regCount", { n: s.total_users || 0 });
+  } catch (e) { /* 统计失败不影响入口 */ }
+}
+
+function copyRegUrl() {
+  const url = regUrlValue();
+  const input = document.getElementById("regUrl");
+  const btn = document.querySelector(".reg-entry .btn.sm:not(.primary)");
+  const done = () => {
+    if (!btn) return;
+    const old = btn.textContent;
+    btn.textContent = t("admin.regCopied");
+    setTimeout(() => { btn.textContent = old; }, 1600);
+  };
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(url).then(done, () => {
+      if (input) { input.select(); document.execCommand("copy"); done(); }
+    });
+  } else if (input) {
+    input.select();
+    document.execCommand("copy");
+    done();
+  }
+}
+
+function openRegPage() {
+  window.open(regUrlValue(), "_blank");
+}
+
 async function loadUsers() {
   const kw = document.getElementById("uKw").value.trim();
   const ut = document.getElementById("uType").value;
