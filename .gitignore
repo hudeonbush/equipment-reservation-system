@@ -23,3 +23,10 @@ equipment_reservation.db
 
 # 发布/部署无关
 node_modules/
+
+# 桌面打包产物（只保留本地最新一份）
+dist/
+dist_*/
+build/
+build_*/
+*.spec
