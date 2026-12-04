@@ -698,26 +698,45 @@ def get_equipment_image(eid: int, kind: str = "device"):
     return bytes(r[0]), (r[1] or "image/png")
 
 
-def equipment_schedule(eid: int, days: int = 7) -> list:
-    """设备未来 N 天的占用时段（pending/approved/in_use），用于预约冲突可视化。
+def equipment_schedule(eid: int, days: int = 7, start: str = "", end: str = "") -> list:
+    """设备占用时段（pending/approved/in_use/cancel_requested），用于预约冲突可视化与排期表。
 
     借鉴 NEMO 日历预约：预约前先看设备排期，避免提交后才冲突。
+    start/end 为 'YYYY-MM-DD HH:MM'，传入时按区间过滤，否则取未来 N 天。
+    返回含预约人身份字段，由接口层按角色决定是否脱敏。
     """
+    conds = [
+        reservations.c.equipment_id == eid,
+        reservations.c.status.in_(["pending", "approved", "in_use", "cancel_requested"]),
+    ]
+    now = datetime.now()
+    if start:
+        conds.append(reservations.c.end_time >= _norm_dt(start))
+    else:
+        conds.append(reservations.c.end_time >= now.strftime("%Y-%m-%d %H:%M"))
+    if end:
+        conds.append(reservations.c.start_time <= _norm_dt(end))
+    else:
+        conds.append(reservations.c.start_time <= (now + timedelta(days=days)).strftime("%Y-%m-%d %H:%M"))
     stmt = (
         select(
-            reservations.c.id, reservations.c.start_time, reservations.c.end_time,
-            reservations.c.status, reservations.c.purpose,
+            reservations.c.id, reservations.c.code, reservations.c.start_time, reservations.c.end_time,
+            reservations.c.status, reservations.c.purpose, reservations.c.user_id,
             users.c.real_name.label("user_name"), users.c.user_type.label("user_type"),
+            users.c.username.label("username"), users.c.student_id, users.c.department,
+            users.c.phone,
         )
         .select_from(reservations.join(users, users.c.id == reservations.c.user_id))
-        .where(and_(
-            reservations.c.equipment_id == eid,
-            reservations.c.status.in_(["pending", "approved", "in_use"]),
-        ))
+        .where(and_(*conds))
         .order_by(reservations.c.start_time.asc())
     )
     with app_engine.connect() as c:
         return [dict(r) for r in c.execute(stmt).mappings().all()]
+
+
+def _norm_dt(v: str) -> str:
+    """把 2026-12-05T09:00 / 2026-12-05 09:00 统一成 'YYYY-MM-DD HH:MM'。"""
+    return (v or "").replace("T", " ")[:16]
 
 
 def equipment_usage_history(eid: int, limit: int = 10) -> list:

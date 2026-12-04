@@ -164,15 +164,21 @@ async function openEquipDetail(id) {
       <div class="doc-body">${esc(v).replace(/\n/g, "<br>")}</div>
     </div>`).join("");
 
-  // 预约资源：排期 + 使用记录
+  // 预约资源：排期时间表 + 使用记录
   const sch = document.getElementById("detailSchedule");
-  sch.innerHTML = d.schedule.length
-    ? d.schedule.map((r) => `
-      <div class="s-row ${r.status === "in_use" ? "busy" : ""}">
-        <span class="s-time">${esc(r.start_time)} ~ ${esc(r.end_time)}</span>
-        <span>${esc(r.user_name)}</span>${userTypeTag(r.user_type)}${resTag(r.status)}
-      </div>`).join("")
-    : `<div class="empty">${t("empty.noSchedule")}</div>`;
+  let ttRows = [];
+  try {
+    const sd = await api(`/api/equipment/${id}/schedule`);
+    ttRows = sd.list || [];
+  } catch (e) {
+    ttRows = d.schedule || [];
+  }
+  if (!ttRows.length) {
+    sch.innerHTML = `<div class="empty">${t("empty.noSchedule")}</div>`;
+  } else {
+    sch.innerHTML = `<div id="ttDetailBox" class="tt-wrap" style="--tt-h:420px"></div>`;
+    Timetable.render(document.getElementById("ttDetailBox"), ttRows, { mode: "user" });
+  }
   const hist = document.getElementById("detailHistory");
   hist.innerHTML = d.usage_history.length
     ? d.usage_history.map((r) => `
@@ -201,23 +207,21 @@ async function openEquipDetail(id) {
 }
 function closeDetailModal() { document.getElementById("detailModal").classList.remove("show"); }
 
-// 设备排期加载（预约冲突可视化）
+// 设备排期加载（预约冲突可视化：时间表，姓名脱敏）
 async function loadSchedule(eid) {
   const box = document.getElementById("scheduleList");
   const hint = document.getElementById("scheduleHint");
   box.innerHTML = `<div class="empty">${t("schedule.loading")}</div>`;
   try {
-    const d = await api(`/api/equipment/${eid}`);
-    hint.textContent = t("schedule.hint", { n: d.schedule.length });
-    if (!d.schedule.length) {
+    const d = await api(`/api/equipment/${eid}/schedule`);
+    const rows = d.list || [];
+    hint.textContent = t("schedule.hint", { n: rows.length });
+    if (!rows.length) {
       box.innerHTML = `<div class="empty">${t("schedule.free")}</div>`;
       return;
     }
-    box.innerHTML = d.schedule.map((r) => `
-      <div class="s-row ${r.status === "in_use" ? "busy" : ""}">
-        <span class="s-time">${esc(r.start_time)} ~ ${esc(r.end_time)}</span>
-        <span>${esc(r.user_name)}</span>${resTag(r.status)}
-      </div>`).join("");
+    box.innerHTML = `<div id="ttResBox" class="tt-wrap" style="--tt-h:320px"></div>`;
+    Timetable.render(document.getElementById("ttResBox"), rows, { mode: "user" });
   } catch (err) {
     box.innerHTML = `<div class="empty">${t("schedule.fail")}</div>`;
   }

@@ -66,6 +66,77 @@ function switchPanel(p) {
   if (p === "users") { fillRegEntry(); loadUsers(); }
   if (p === "repairs") loadRepairs();
   if (p === "notice") loadNotices();
+  if (p === "schedule") initAdminSchedule();
+}
+
+// ---------- 排期表（管理员视图：预约人完整信息） ----------
+let ttWeekStart = Timetable.weekStartOf(new Date());
+let ttEqLoaded = false;
+
+async function initAdminSchedule() {
+  const sel = document.getElementById("ttEquip");
+  if (!ttEqLoaded) {
+    const eqs = await api("/api/equipment");
+    sel.innerHTML = (eqs || []).map((e) =>
+      `<option value="${e.id}">${esc(e.name)}${e.status !== "available" ? "（" + t("equip_status." + e.status) + "）" : ""}</option>`).join("");
+    ttEqLoaded = true;
+  }
+  loadAdminSchedule();
+}
+
+async function loadAdminSchedule() {
+  const sel = document.getElementById("ttEquip");
+  const eid = Number(sel.value || 0);
+  const box = document.getElementById("adminTimetable");
+  const detail = document.getElementById("ttDetail");
+  if (!eid) { box.innerHTML = `<div class="tt-empty">暂无设备</div>`; return; }
+  const s = Timetable.ymd(ttWeekStart) + " 00:00";
+  const e = Timetable.ymd(new Date(ttWeekStart.getTime() + 7 * 86400000)) + " 00:00";
+  const d = await api(`/api/equipment/${eid}/schedule?start=${encodeURIComponent(s)}&end=${encodeURIComponent(e)}`);
+  const rows = d.list || [];
+  document.getElementById("ttRange").textContent =
+    `${Timetable.ymd(ttWeekStart)} ~ ${Timetable.ymd(new Date(ttWeekStart.getTime() + 6 * 86400000))}（${rows.length} 条）`;
+  detail.innerHTML = "";
+  if (!rows.length) { box.innerHTML = `<div class="tt-empty">${t("tt.none")}</div>`; return; }
+  box.innerHTML = `<div class="tt-wrap" style="--tt-h:560px"><div id="ttAdminBox"></div></div>`;
+  Timetable.render(document.getElementById("ttAdminBox"), rows, {
+    mode: "admin",
+    weekStart: ttWeekStart,
+    onClick: showTTDetail,
+  });
+}
+
+function showTTDetail(r) {
+  const box = document.getElementById("ttDetail");
+  const rows = [
+    [t("col.reserver"), r.user_name],
+    [t("col.username") || "账号", r.username],
+    [t("col.studentId") || "学号/工号", r.student_id],
+    [t("col.department") || "院系/部门", r.department],
+    [t("col.phone") || "联系电话", r.phone],
+    [t("col.type"), r.user_type === "internal" ? t("reg.internal") : t("reg.external")],
+    [t("col.equipment"), document.getElementById("ttEquip").selectedOptions[0].textContent],
+    [t("col.start"), r.start_time],
+    [t("col.end"), r.end_time],
+    [t("res.code") || "预约编号", r.code],
+    [t("col.purpose"), r.purpose || "-"],
+    [t("col.status"), t("res_status." + r.status)],
+  ];
+  box.innerHTML = `<div class="tt-card">
+    <h4>${esc(r.user_name)} <span class="tag ${r.status === "pending" ? "warn" : ""}">${t("res_status." + r.status)}</span></h4>
+    <div class="tt-card-grid">${rows.map(([k, v]) =>
+      `<div><span class="k">${esc(k)}</span><span class="v">${esc(v == null ? "-" : v)}</span></div>`).join("")}</div>
+    <div class="tt-card-acts">
+      <button class="btn" onclick="switchPanel('approve')">${t("tab.approve")}</button>
+      <button class="btn" onclick="document.getElementById('ttDetail').innerHTML=''">${t("btn.close")}</button>
+    </div></div>`;
+}
+
+function ttShift(days) {
+  ttWeekStart = days === 0
+    ? Timetable.weekStartOf(new Date())
+    : new Date(ttWeekStart.getTime() + days * 86400000);
+  loadAdminSchedule();
 }
 
 // 统计卡片

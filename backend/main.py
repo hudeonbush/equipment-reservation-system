@@ -657,14 +657,73 @@ def equipment_categories(user: dict = Depends(get_current_user)):
     return {"categories": db.equipment_categories()}
 
 
+def mask_name(name: str) -> str:
+    """预约人姓名脱敏：保留姓，其余用 * 代替（张三→张*，欧阳小明→欧**）。"""
+    n = (name or "").strip()
+    if not n:
+        return "预约用户"
+    if len(n) <= 1:
+        return n + "*"
+    return n[0] + "*" * (len(n) - 1)
+
+
+def is_self_booking(user: dict, row: dict) -> bool:
+    return bool(row.get("user_id")) and row.get("user_id") == user.get("id")
+
+
+@app.get("/api/equipment/{eid}/schedule")
+def equipment_schedule_api(eid: int, start: str = "", end: str = "",
+                           user: dict = Depends(get_current_user)):
+    """设备排期表数据。
+
+    - 管理员：返回完整身份（姓名、账号、学号/工号、院系、电话、用途、预约号）
+    - 普通用户：姓名脱敏、隐藏学号/院系/电话/用途，仅保留时段与状态；本人预约标记 mine=True
+    """
+    eq = db.get_equipment(eid)
+    if not eq:
+        raise HTTPException(status_code=404, detail="设备不存在")
+    rows = db.equipment_schedule(eid, days=21 if (start or end) else 7, start=start, end=end)
+    is_admin = user.get("role") == "admin"
+    out = []
+    for r in rows:
+        item = dict(r)
+        mine = (not is_admin) and is_self_booking(user, item)
+        if not is_admin:
+            item["user_name"] = mask_name(item.get("user_name"))
+            item.pop("username", None)
+            item.pop("student_id", None)
+            item.pop("department", None)
+            item.pop("phone", None)
+            item["purpose"] = ""
+            item["user_id"] = None
+        item["mine"] = mine
+        out.append(item)
+    return {
+        "equipment": {"id": eq.get("id"), "name": eq.get("name"), "status": eq.get("status"),
+                      "location": eq.get("location"), "manager": eq.get("manager")},
+        "viewer": "admin" if is_admin else "user",
+        "list": out,
+    }
+
+
 @app.get("/api/equipment/{eid}")
 def equipment_detail(eid: int, user: dict = Depends(get_current_user)):
     """设备详情：档案信息 + 使用统计 + 未来排期 + 使用历史 + 同类仪器。"""
     eq = db.get_equipment(eid)
     if not eq:
         raise HTTPException(status_code=404, detail="设备不存在")
-    eq["schedule"] = db.equipment_schedule(eid)
-    eq["usage_history"] = db.equipment_usage_history(eid)
+    is_admin = user.get("role") == "admin"
+    schedule = db.equipment_schedule(eid)
+    history = db.equipment_usage_history(eid)
+    if not is_admin:  # 用户端不暴露他人身份，姓名脱敏、用途清空
+        for r in schedule:
+            r["user_name"] = mask_name(r.get("user_name"))
+            r["purpose"] = ""
+        for r in history:
+            r["user_name"] = mask_name(r.get("user_name"))
+            r["purpose"] = ""
+    eq["schedule"] = schedule
+    eq["usage_history"] = history
     eq["stats"] = db.equipment_stats(eid)
     eq["similar"] = db.similar_equipment(eid, eq.get("category") or "")
     return eq

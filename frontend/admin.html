@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title data-i18n="title.admin">管理后台 · 实验设备预约系统</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-  <link rel="stylesheet" href="/css/style.css?v=20261204i" />
+  <link rel="stylesheet" href="/css/style.css?v=20261204j" />
+  <link rel="stylesheet" href="/css/timetable.css?v=20261204j" />
 </head>
 <body>
   <!-- 管理员独立登录闸门：未登录只显示此登录框，预约人前台看不到任何管理员入口 -->
@@ -63,6 +64,7 @@
     <div class="tabs">
       <div class="tab active" data-p="equip" onclick="switchPanel('equip')" data-i18n="tab.equip">设备管理</div>
       <div class="tab" data-p="approve" onclick="switchPanel('approve')"><span data-i18n="tab.approve">预约审批</span><span class="badge" id="resBadge" style="display:none"></span></div>
+      <div class="tab" data-p="schedule" onclick="switchPanel('schedule')" data-i18n="tab.schedule">排期表</div>
       <div class="tab" data-p="repairs" onclick="switchPanel('repairs')"><span data-i18n="tab.repairs">设备报修</span><span class="badge" id="repairBadge" style="display:none"></span></div>
       <div class="tab" data-p="users" onclick="switchPanel('users')" data-i18n="tab.users">账号管理</div>
       <div class="tab" data-p="notice" onclick="switchPanel('notice')" data-i18n="tab.notice">通知公告</div>
@@ -110,6 +112,21 @@
         </tr></thead>
         <tbody id="resBody"></tbody>
       </table>
+    </div>
+
+    <!-- 排期表（管理员视图：预约人完整信息） -->
+    <div class="panel" id="p-schedule">
+      <div class="toolbar">
+        <select id="ttEquip" onchange="loadAdminSchedule()" style="min-width:240px"></select>
+        <button class="btn" onclick="ttShift(-7)">上一周</button>
+        <button class="btn" onclick="ttShift(0)">本周</button>
+        <button class="btn" onclick="ttShift(7)">下一周</button>
+        <span class="mini-hint" id="ttRange"></span>
+        <div class="spacer"></div>
+        <span class="mini-hint" data-i18n="tt.hintAdmin">管理员视图：可见预约人姓名/学号/院系/电话/用途</span>
+      </div>
+      <div id="adminTimetable"></div>
+      <div id="ttDetail" class="tt-detail"></div>
     </div>
 
     <!-- 设备报修 -->
@@ -342,8 +359,10 @@
 
   </div><!-- /adminDash -->
 
-  <script src="/js/i18n.js?v=20261204i"></script>
-  <script src="/js/common.js?v=20261204i"></script>
-  <script src="/js/admin.js?v=20261204i"></script>
+  <script src="/js/i18n.js?v=20261204j"></script>
+  <script src="/js/common.js?v=20261204j"></script>
+  <script src="/js/timetable.js?v=20261204j"></script>
+  <script src="/js/admin.js?v=20261204j"></script>
 </body>
 </html>
+
