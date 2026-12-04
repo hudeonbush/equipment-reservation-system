@@ -61,10 +61,12 @@
     }
     axis += '</div>';
 
-    var cols = days.map(function (d) {
+    var cols = days.map(function (d, idx) {
       var lines = "";
       for (var hh = H0; hh < H1; hh++) {
-        lines += '<div class="tt-line" style="top:' + (((hh - H0) * 60 / SPAN) * 100) + '%"></div>';
+        var band = (hh - H0) % 2 === 1 ? " odd" : "";
+        lines += '<div class="tt-band' + band + '" style="top:' + (((hh - H0) * 60 / SPAN) * 100) +
+          '%;height:' + ((60 / SPAN) * 100) + '%"></div>';
       }
       var blocks = "";
       (rows || []).forEach(function (r) {
@@ -78,31 +80,66 @@
           ? Math.min(SPAN, (e.getHours() * 60 + e.getMinutes()) - H0 * 60)
           : SPAN;
         if (endMin <= startMin) endMin = Math.min(SPAN, startMin + 30);
+        if (startMin > SPAN - 24) { startMin = SPAN - 24; endMin = SPAN; }
         var top = (startMin / SPAN) * 100, hgt = ((endMin - startMin) / SPAN) * 100;
         var cls = CLS[r.status] || "";
         var name = r.mine ? (g.t ? g.t("tt.mineTag") : "我的预约") : (r.user_name || "—");
         var sub = r.department && mode === "admin" ? r.department : "";
-        blocks += '<div class="tt-block ' + cls + (r.mine ? " mine" : "") + '"' +
-          ' style="top:' + top.toFixed(2) + '%;height:' + Math.max(hgt, 3).toFixed(2) + '%"' +
+        var compact = hgt < 7 ? " tight" : "";
+        blocks += '<div class="tt-block ' + cls + (r.mine ? " mine" : "") + compact + '"' +
+          ' style="top:' + top.toFixed(2) + '%;height:' + Math.max(hgt, 4).toFixed(2) + '%"' +
           ' data-id="' + (r.id || 0) + '" title="' + esc(name + " " + hm(s) + "-" + hm(e)) + '">' +
-          '<span class="tt-name">' + esc(name) + '</span>' +
-          (sub ? '<span class="tt-sub">' + esc(sub) + '</span>' : '') +
+          '<span class="tt-name">' + esc(name) + (sub ? '<em>' + esc(sub) + '</em>' : '') + '</span>' +
           '<span class="tt-time">' + hm(s) + '–' + hm(e) + '</span></div>';
       });
-      return '<div class="tt-col" data-day="' + ymd(d) + '">' + lines + blocks + '</div>';
+      var nowLine = "";
+      if (ymd(d) === ymd(new Date())) {
+        var nowMin = new Date().getHours() * 60 + new Date().getMinutes() - H0 * 60;
+        if (nowMin >= 0 && nowMin <= SPAN) {
+          nowLine = '<div class="tt-now" style="top:' + ((nowMin / SPAN) * 100).toFixed(2) +
+            '%"><span>' + (g.t ? g.t("tt.now") : "现在") + '</span></div>';
+        }
+      }
+      var weekend = (idx >= 5) ? " weekend" : "";
+      return '<div class="tt-col' + weekend + '" data-day="' + ymd(d) + '">' + lines + nowLine + blocks + '</div>';
     }).join("");
 
-    el.innerHTML = '<div class="tt">' + head +
-      '<div class="tt-main">' + axis + '<div class="tt-cols">' + cols + '</div></div>' +
+    var counts = { pending: 0, approved: 0, in_use: 0, cancel_requested: 0 };
+    (rows || []).forEach(function (r) { if (counts[r.status] != null) counts[r.status]++; });
+
+    el.innerHTML = '<div class="tt">' +
+      '<div class="tt-scroll"><div class="tt-head"><div class="tt-corner"></div>' + days.map(function (d, idx) {
+        var isToday = ymd(d) === ymd(new Date());
+        return '<div class="tt-day-h' + (isToday ? " today" : "") + (idx >= 5 ? " weekend" : "") +
+          '"><b>' + labels[idx] + '</b><span>' + (d.getMonth() + 1) + '/' + d.getDate() + '</span></div>';
+      }).join("") + '</div>' +
+      '<div class="tt-main">' + axis + '<div class="tt-cols">' + cols + '</div></div></div>' +
       '<div class="tt-legend">' +
       ['pending', 'approved', 'in_use', 'cancel_requested'].map(function (s) {
-        return '<i class="tt-dot ' + CLS[s] + '"></i>' + esc(statusName(s));
+        return '<span class="tt-chip"><i class="tt-dot ' + CLS[s] + '"></i>' + esc(statusName(s)) +
+          '<b>' + counts[s] + '</b></span>';
       }).join("") +
-      (mode === "user" ? '<span class="tt-private">' + esc(g.t ? g.t("tt.hintUser") : "") + '</span>' : '') +
+      (mode === "user" ? '<span class="tt-private">' + esc(g.t ? g.t("tt.hintUser") : "") + '</span>' : '<span class="tt-private">' + esc(g.t ? g.t("tt.hintAdmin") : "") + '</span>') +
       '</div></div>';
+
+    // 自动定位到本周最早的预约，避免一屏空白
+    try {
+      var sc = el.querySelector(".tt-scroll");
+      if (sc && (rows || []).length) {
+        var firstMin = 9999;
+        (rows || []).forEach(function (r) {
+          var s = parse(r.start_time);
+          if (ymd(s) >= ymd(days[0]) && ymd(s) <= ymd(days[6])) {
+            firstMin = Math.min(firstMin, s.getHours() * 60 + s.getMinutes() - H0 * 60);
+          }
+        });
+        if (firstMin < 9999) sc.scrollTop = Math.max(0, (firstMin / SPAN) * sc.clientHeight - 60);
+      }
+    } catch (e) {}
 
     if (opts.onClick) {
       el.querySelectorAll(".tt-block").forEach(function (b) {
+        b.setAttribute("data-clickable", "1");
         b.addEventListener("click", function () {
           var id = Number(b.getAttribute("data-id") || 0);
           var row = (rows || []).filter(function (r) { return Number(r.id) === id; })[0];

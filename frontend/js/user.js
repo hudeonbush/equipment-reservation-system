@@ -176,7 +176,7 @@ async function openEquipDetail(id) {
   if (!ttRows.length) {
     sch.innerHTML = `<div class="empty">${t("empty.noSchedule")}</div>`;
   } else {
-    sch.innerHTML = `<div id="ttDetailBox" class="tt-wrap" style="--tt-h:420px"></div>`;
+    sch.innerHTML = `<div id="ttDetailBox" class="tt-wrap" style="--tt-h:360px"></div>`;
     Timetable.render(document.getElementById("ttDetailBox"), ttRows, { mode: "user" });
   }
   const hist = document.getElementById("detailHistory");

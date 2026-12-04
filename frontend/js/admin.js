@@ -108,27 +108,30 @@ async function loadAdminSchedule() {
 
 function showTTDetail(r) {
   const box = document.getElementById("ttDetail");
+  const stTxt = t("res_status." + r.status);
   const rows = [
-    [t("col.reserver"), r.user_name],
     [t("col.username") || "账号", r.username],
     [t("col.studentId") || "学号/工号", r.student_id],
     [t("col.department") || "院系/部门", r.department],
     [t("col.phone") || "联系电话", r.phone],
-    [t("col.type"), r.user_type === "internal" ? t("reg.internal") : t("reg.external")],
+    [t("col.type"), r.user_type === "internal" ? t("user_type.internal") : t("user_type.external")],
     [t("col.equipment"), document.getElementById("ttEquip").selectedOptions[0].textContent],
     [t("col.start"), r.start_time],
     [t("col.end"), r.end_time],
     [t("res.code") || "预约编号", r.code],
     [t("col.purpose"), r.purpose || "-"],
-    [t("col.status"), t("res_status." + r.status)],
   ];
+  const initial = (r.user_name || "?").slice(0, 1);
   box.innerHTML = `<div class="tt-card">
-    <h4>${esc(r.user_name)} <span class="tag ${r.status === "pending" ? "warn" : ""}">${t("res_status." + r.status)}</span></h4>
+    <h4><span class="tt-ava">${esc(initial)}</span>
+      <span>${esc(r.user_name || "-")}<em style="font-style:normal;font-weight:400;color:var(--muted);font-size:12px;margin-left:8px">${esc(r.code || "")}</em></span>
+      <span class="tag ${r.status === "pending" ? "warn" : r.status === "approved" ? "" : "muted"}">${esc(stTxt)}</span>
+    </h4>
     <div class="tt-card-grid">${rows.map(([k, v]) =>
-      `<div><span class="k">${esc(k)}</span><span class="v">${esc(v == null ? "-" : v)}</span></div>`).join("")}</div>
+      `<div class="cell"><span class="k">${esc(k)}</span><span class="v">${esc(v == null || v === "" ? "-" : v)}</span></div>`).join("")}</div>
     <div class="tt-card-acts">
       <button class="btn" onclick="switchPanel('approve')">${t("tab.approve")}</button>
-      <button class="btn" onclick="document.getElementById('ttDetail').innerHTML=''">${t("btn.close")}</button>
+      <button class="btn ghost" onclick="document.getElementById('ttDetail').innerHTML=''">${t("btn.close")}</button>
     </div></div>`;
 }
 
