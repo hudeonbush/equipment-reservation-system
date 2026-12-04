@@ -154,6 +154,25 @@ equipment = Table(
     Column("screen_mime", String(40)),
     Column("specs", Text),
     Column("contact", String(200)),
+    # 仪器档案（借鉴湖南大学大型仪器共享平台 sbgx.hnu.edu.cn 的仪器信息表）
+    Column("asset_no", String(64)),        # 资产编号
+    Column("spec", String(200)),           # 规格
+    Column("origin", String(64)),          # 产地
+    Column("manufacturer", String(120)),   # 厂家
+    Column("belong_unit", String(120)),    # 所属单位/院系
+    Column("use_nature", String(40)),      # 使用性质：教学/科研/公共服务
+    Column("purchase_date", String(20)),   # 购置日期
+    Column("owner_phone", String(40)),     # 负责人电话
+    Column("owner_email", String(120)),    # 负责人邮箱
+    # 收费标准（校内/校外，自主上机与非自主上机可写在文本里）
+    Column("fee_internal", String(120)),
+    Column("fee_external", String(120)),
+    Column("fee_note", String(200)),
+    # 技术资料分区：主要功能及特色 / 样本检测注意事项 / 设备使用相关说明 / 备注
+    Column("features", Text),
+    Column("note_sample", Text),
+    Column("note_usage", Text),
+    Column("remark", Text),
     Column("created_at", String(20)),
 )
 settings = Table(
@@ -623,6 +642,12 @@ _EQUIP_PUBLIC_COLS = [
     equipment.c.id, equipment.c.name, equipment.c.category, equipment.c.model,
     equipment.c.location, equipment.c.status, equipment.c.manager,
     equipment.c.description, equipment.c.specs, equipment.c.contact,
+    equipment.c.asset_no, equipment.c.spec, equipment.c.origin,
+    equipment.c.manufacturer, equipment.c.belong_unit, equipment.c.use_nature,
+    equipment.c.purchase_date, equipment.c.owner_phone, equipment.c.owner_email,
+    equipment.c.fee_internal, equipment.c.fee_external, equipment.c.fee_note,
+    equipment.c.features, equipment.c.note_sample, equipment.c.note_usage,
+    equipment.c.remark,
     equipment.c.created_at,
     equipment.c.image_data.isnot(None).label("has_image"),
     equipment.c.screen_data.isnot(None).label("has_screen"),
@@ -636,6 +661,9 @@ def list_equipment(kw: str = "", status: str = "", category: str = "") -> list:
         stmt = stmt.where(or_(
             equipment.c.name.like(like), equipment.c.model.like(like),
             equipment.c.location.like(like), equipment.c.manager.like(like),
+            equipment.c.category.like(like), equipment.c.manufacturer.like(like),
+            equipment.c.asset_no.like(like), equipment.c.description.like(like),
+            equipment.c.specs.like(like), equipment.c.features.like(like),
         ))
     if status:
         stmt = stmt.where(equipment.c.status == status)
@@ -709,6 +737,56 @@ def equipment_usage_history(eid: int, limit: int = 10) -> list:
         .order_by(reservations.c.start_time.desc()).limit(limit)
     )
     with app_engine.connect() as c:
+        return [dict(r) for r in c.execute(stmt).mappings().all()]
+
+
+def equipment_stats(eid: int) -> dict:
+    """设备使用统计（借鉴湖大平台详情页的「使用者 / 机时次数 / 总时长 / 收藏者」）。"""
+    done = ["approved", "in_use", "used"]
+    with app_engine.connect() as c:
+        agg = c.execute(
+            select(
+                func.count(func.distinct(reservations.c.user_id)).label("users"),
+                func.count().label("books"),
+            ).where(and_(
+                reservations.c.equipment_id == eid,
+                reservations.c.status.in_(done),
+            ))
+        ).mappings().first()
+        rows = c.execute(
+            select(reservations.c.start_time, reservations.c.end_time)
+            .where(and_(
+                reservations.c.equipment_id == eid,
+                reservations.c.status.in_(done),
+            ))
+        ).all()
+        fav = c.execute(
+            select(func.count()).select_from(favorites)
+            .where(favorites.c.equipment_id == eid)
+        ).scalar() or 0
+    minutes = 0
+    for start, end in rows:
+        try:
+            s = datetime.strptime(str(start)[:16], "%Y-%m-%d %H:%M")
+            e = datetime.strptime(str(end)[:16], "%Y-%m-%d %H:%M")
+            minutes += max(0, int((e - s).total_seconds() // 60))
+        except Exception:
+            continue
+    return {
+        "users": int(agg["users"] or 0) if agg else 0,
+        "books": int(agg["books"] or 0) if agg else 0,
+        "hours": round(minutes / 60.0, 1),
+        "favs": int(fav),
+    }
+
+
+def similar_equipment(eid: int, category: str = "", limit: int = 5) -> list:
+    """同类仪器：同分类的其他设备（用于详情页「同类仪器」标签）。"""
+    stmt = select(*_EQUIP_PUBLIC_COLS).where(equipment.c.id != eid)
+    if category:
+        stmt = stmt.where(equipment.c.category == category)
+    stmt = stmt.order_by(equipment.c.id.desc()).limit(limit)
+    with admin_engine.connect() as c:
         return [dict(r) for r in c.execute(stmt).mappings().all()]
 
 
@@ -1028,6 +1106,23 @@ def _migrate() -> None:
         "screen_mime": "VARCHAR(40)",
         "specs": "TEXT",
         "contact": "VARCHAR(200)",
+        # 仪器档案（借鉴湖南大学大型仪器共享平台）
+        "asset_no": "VARCHAR(64)",
+        "spec": "VARCHAR(200)",
+        "origin": "VARCHAR(64)",
+        "manufacturer": "VARCHAR(120)",
+        "belong_unit": "VARCHAR(120)",
+        "use_nature": "VARCHAR(40)",
+        "purchase_date": "VARCHAR(20)",
+        "owner_phone": "VARCHAR(40)",
+        "owner_email": "VARCHAR(120)",
+        "fee_internal": "VARCHAR(120)",
+        "fee_external": "VARCHAR(120)",
+        "fee_note": "VARCHAR(200)",
+        "features": "TEXT",
+        "note_sample": "TEXT",
+        "note_usage": "TEXT",
+        "remark": "TEXT",
     }
     for col, ddl in eq_new_cols.items():
         if col in eq_existing:

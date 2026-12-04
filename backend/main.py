@@ -168,6 +168,24 @@ class EquipmentIn(BaseModel):
     # 展示资料：技术参数（多行「参数名: 值」）、联系方式（电话/邮箱/办公室）
     specs: str = ""
     contact: str = ""
+    # 仪器档案（借鉴湖南大学大型仪器共享平台）
+    asset_no: str = ""
+    spec: str = ""
+    origin: str = ""
+    manufacturer: str = ""
+    belong_unit: str = ""
+    use_nature: str = ""
+    purchase_date: str = ""
+    owner_phone: str = ""
+    owner_email: str = ""
+    fee_internal: str = ""
+    fee_external: str = ""
+    fee_note: str = ""
+    # 技术资料分区
+    features: str = ""
+    note_sample: str = ""
+    note_usage: str = ""
+    remark: str = ""
     # 图片以 dataURL/base64 提交；留空表示保持原图不变，clear_* 表示删除原图
     image_b64: str = ""
     image_mime: str = ""
@@ -223,6 +241,24 @@ def _equip_fields(body: EquipmentIn) -> dict:
         "description": body.description,
         "specs": (body.specs or "").strip()[:4000],
         "contact": (body.contact or "").strip()[:200],
+        # 仪器档案与收费标准
+        "asset_no": (body.asset_no or "").strip()[:64],
+        "spec": (body.spec or "").strip()[:200],
+        "origin": (body.origin or "").strip()[:64],
+        "manufacturer": (body.manufacturer or "").strip()[:120],
+        "belong_unit": (body.belong_unit or "").strip()[:120],
+        "use_nature": (body.use_nature or "").strip()[:40],
+        "purchase_date": (body.purchase_date or "").strip()[:20],
+        "owner_phone": (body.owner_phone or "").strip()[:40],
+        "owner_email": (body.owner_email or "").strip()[:120],
+        "fee_internal": (body.fee_internal or "").strip()[:120],
+        "fee_external": (body.fee_external or "").strip()[:120],
+        "fee_note": (body.fee_note or "").strip()[:200],
+        # 技术资料分区
+        "features": (body.features or "").strip()[:4000],
+        "note_sample": (body.note_sample or "").strip()[:4000],
+        "note_usage": (body.note_usage or "").strip()[:4000],
+        "remark": (body.remark or "").strip()[:4000],
     }
     img, mime = _decode_img(body.image_b64, body.image_mime)
     if img:
@@ -622,12 +658,14 @@ def equipment_categories(user: dict = Depends(get_current_user)):
 
 @app.get("/api/equipment/{eid}")
 def equipment_detail(eid: int, user: dict = Depends(get_current_user)):
-    """设备详情：基本信息 + 未来排期 + 使用历史（预约冲突可视化）。"""
+    """设备详情：档案信息 + 使用统计 + 未来排期 + 使用历史 + 同类仪器。"""
     eq = db.get_equipment(eid)
     if not eq:
         raise HTTPException(status_code=404, detail="设备不存在")
     eq["schedule"] = db.equipment_schedule(eid)
     eq["usage_history"] = db.equipment_usage_history(eid)
+    eq["stats"] = db.equipment_stats(eid)
+    eq["similar"] = db.similar_equipment(eid, eq.get("category") or "")
     return eq
 
 

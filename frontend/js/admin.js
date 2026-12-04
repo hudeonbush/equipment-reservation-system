@@ -167,6 +167,17 @@ function pickEqImage(ev, kind) {
   });
 }
 
+// 仪器档案字段：DOM id -> 接口字段名（借鉴湖南大学大型仪器共享平台的仪器信息表）
+const EQ_EXTRA = [
+  ["eqAssetNo", "asset_no"], ["eqSpec", "spec"], ["eqOrigin", "origin"],
+  ["eqManufacturer", "manufacturer"], ["eqBelongUnit", "belong_unit"],
+  ["eqPurchaseDate", "purchase_date"], ["eqOwnerPhone", "owner_phone"],
+  ["eqOwnerEmail", "owner_email"], ["eqFeeInternal", "fee_internal"],
+  ["eqFeeExternal", "fee_external"], ["eqFeeNote", "fee_note"],
+  ["eqFeatures", "features"], ["eqNoteSample", "note_sample"],
+  ["eqNoteUsage", "note_usage"], ["eqRemark", "remark"],
+];
+
 function openEquipModal(id) {
   const m = document.getElementById("eqModal");
   document.getElementById("eqMsg").className = "msg";
@@ -185,6 +196,8 @@ function openEquipModal(id) {
       document.getElementById("eqDesc").value = e.description || "";
       document.getElementById("eqSpecs").value = e.specs || "";
       document.getElementById("eqContact").value = e.contact || "";
+      EQ_EXTRA.forEach(([dom, key]) => { document.getElementById(dom).value = e[key] || ""; });
+      document.getElementById("eqUseNature").value = e.use_nature || "";
       eqMedia = { image: "", screen: "" };
       eqClear = { image: false, screen: false };
       document.getElementById("eqImageFile").value = "";
@@ -194,8 +207,9 @@ function openEquipModal(id) {
     });
   } else {
     document.getElementById("eqModalTitle").textContent = t("equip.modalNew");
-    ["eqId", "eqName", "eqCategory", "eqModel", "eqLocation", "eqManager", "eqDesc", "eqSpecs", "eqContact"].forEach((i) => (document.getElementById(i).value = ""));
+    ["eqId", "eqName", "eqCategory", "eqModel", "eqLocation", "eqManager", "eqDesc", "eqSpecs", "eqContact", ...EQ_EXTRA.map((x) => x[0])].forEach((i) => (document.getElementById(i).value = ""));
     document.getElementById("eqState").value = "available";
+    document.getElementById("eqUseNature").value = "";
     eqMedia = { image: "", screen: "" };
     eqClear = { image: false, screen: false };
     document.getElementById("eqImageFile").value = "";
@@ -219,11 +233,13 @@ async function saveEquip() {
     description: document.getElementById("eqDesc").value.trim(),
     specs: document.getElementById("eqSpecs").value.trim(),
     contact: document.getElementById("eqContact").value.trim(),
+    use_nature: document.getElementById("eqUseNature").value,
     image_b64: eqMedia.image || "",
     screen_b64: eqMedia.screen || "",
     clear_image: !!eqClear.image,
     clear_screen: !!eqClear.screen,
   };
+  EQ_EXTRA.forEach(([dom, key]) => { payload[key] = document.getElementById(dom).value.trim(); });
   const msg = document.getElementById("eqMsg");
   if (!payload.name) { msg.className = "msg err"; msg.textContent = t("err.equipNameRequired"); return; }
   try {

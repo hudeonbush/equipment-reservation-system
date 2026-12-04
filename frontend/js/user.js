@@ -95,8 +95,14 @@ function renderEquipTable(list, bodyId, emptyText) {
   }).join("");
 }
 
-// 设备详情：基本信息 + 排期 + 使用历史
+// 设备详情：仪器信息 / 预约资源 / 同类仪器（借鉴湖南大学大型仪器共享平台的详情页分区）
 let curDetail = null; // 当前查看的设备（供报修）
+
+function switchDetailTab(name) {
+  document.querySelectorAll("#detailTabs .tab").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
+  document.querySelectorAll("#detailModal .tab-pane").forEach((p) => p.classList.toggle("active", p.id === "pane-" + name));
+}
+
 async function openEquipDetail(id) {
   const d = await api(`/api/equipment/${id}`);
   curDetail = d;
@@ -106,35 +112,91 @@ async function openEquipDetail(id) {
   media.innerHTML = `
     ${d.has_image ? `<figure><img src="/api/equipment/${d.id}/image?kind=device&t=${Date.now()}" alt=""><figcaption>${t("detail.deviceImage")}</figcaption></figure>` : ""}
     ${d.has_screen ? `<figure><img src="/api/equipment/${d.id}/image?kind=screen&t=${Date.now()}" alt=""><figcaption>${t("detail.screenImage")}</figcaption></figure>` : ""}`;
-  document.getElementById("detailInfo").innerHTML = `
-    <div class="d-item"><span class="d-k">${t("col.category")}</span><span class="d-v">${esc(tCat(d.category))}</span></div>
-    <div class="d-item"><span class="d-k">${t("col.model")}</span><span class="d-v">${esc(d.model || "-")}</span></div>
-    <div class="d-item"><span class="d-k">${t("col.location")}</span><span class="d-v">${esc(tData('loc', d.location) || "-")}</span></div>
-    <div class="d-item"><span class="d-k">${t("col.status")}</span><span class="d-v">${equipTag(d.status)}</span></div>
-    <div class="d-item"><span class="d-k">${t("col.manager")}</span><span class="d-v">${esc(tData('owner', d.manager) || "-")}</span></div>
-    <div class="d-item full"><span class="d-k">${t("col.desc")}</span><span class="d-v">${esc(tData('desc', d.description) || "-")}</span></div>
-    ${d.specs ? `<div class="d-item full"><span class="d-k">${t("detail.specs")}</span><span class="d-v spec-text">${esc(d.specs).replace(/\n/g, "<br>")}</span></div>` : ""}
-    ${d.contact ? `<div class="d-item full"><span class="d-k">${t("detail.contact")}</span><span class="d-v">${esc(d.contact)}</span></div>` : ""}`;
-  const sch = document.getElementById("detailSchedule");
-  if (!d.schedule.length) {
-    sch.innerHTML = `<div class="empty">${t("empty.noSchedule")}</div>`;
+
+  // 使用统计条（使用者 / 预约次数 / 总机时 / 收藏）
+  const st = d.stats || { users: 0, books: 0, hours: 0, favs: 0 };
+  document.getElementById("detailStats").innerHTML = [
+    ["detail.statsUsers", st.users],
+    ["detail.statsBooks", st.books],
+    ["detail.statsHours", st.hours],
+    ["detail.statsFavs", st.favs],
+  ].map(([k, v]) => `<div class="stat"><span class="stat-n">${v}</span><span class="stat-l">${t(k)}</span></div>`).join("");
+
+  // 收费标准卡片
+  const fee = document.getElementById("detailFee");
+  if (d.fee_internal || d.fee_external || d.fee_note) {
+    fee.style.display = "block";
+    fee.innerHTML = `<div class="fee-title">${t("detail.fee")}</div>
+      ${d.fee_internal ? `<div class="fee-row"><span>${t("detail.feeInternal")}</span><b>${esc(d.fee_internal)}</b></div>` : ""}
+      ${d.fee_external ? `<div class="fee-row"><span>${t("detail.feeExternal")}</span><b>${esc(d.fee_external)}</b></div>` : ""}
+      ${d.fee_note ? `<div class="fee-note">${esc(d.fee_note)}</div>` : ""}`;
   } else {
-    sch.innerHTML = d.schedule.map((r) => `
+    fee.style.display = "none";
+    fee.innerHTML = "";
+  }
+
+  // 仪器档案（逐项展示，空值跳过）
+  const items = [
+    ["equip.assetNo", d.asset_no], ["equip.spec", d.spec], ["col.model", d.model],
+    ["equip.origin", d.origin], ["equip.manufacturer", d.manufacturer],
+    ["equip.belongUnit", d.belong_unit], ["equip.useNature", d.use_nature],
+    ["equip.purchaseDate", d.purchase_date], ["col.category", tCat(d.category)],
+    ["col.location", tData('loc', d.location)], ["col.manager", tData('owner', d.manager)],
+    ["equip.ownerPhone", d.owner_phone], ["equip.ownerEmail", d.owner_email],
+  ].filter(([, v]) => v);
+  document.getElementById("detailInfo").innerHTML = `
+    <div class="d-item"><span class="d-k">${t("col.status")}</span><span class="d-v">${equipTag(d.status)}</span></div>
+    ${items.map(([k, v]) => `<div class="d-item"><span class="d-k">${t(k)}</span><span class="d-v">${esc(v)}</span></div>`).join("")}
+    ${d.description ? `<div class="d-item full"><span class="d-k">${t("col.desc")}</span><span class="d-v">${esc(tData('desc', d.description))}</span></div>` : ""}
+    ${d.contact ? `<div class="d-item full"><span class="d-k">${t("detail.contact")}</span><span class="d-v">${esc(d.contact)}</span></div>` : ""}`;
+
+  // 技术资料分区
+  const docs = [
+    ["detail.specs", d.specs],
+    ["detail.features", d.features],
+    ["detail.noteSample", d.note_sample],
+    ["detail.noteUsage", d.note_usage],
+    ["detail.remark", d.remark],
+  ].filter(([, v]) => v);
+  document.getElementById("detailDocs").innerHTML = docs.map(([k, v]) => `
+    <div class="doc-sec">
+      <div class="doc-title">${t(k)}</div>
+      <div class="doc-body">${esc(v).replace(/\n/g, "<br>")}</div>
+    </div>`).join("");
+
+  // 预约资源：排期 + 使用记录
+  const sch = document.getElementById("detailSchedule");
+  sch.innerHTML = d.schedule.length
+    ? d.schedule.map((r) => `
       <div class="s-row ${r.status === "in_use" ? "busy" : ""}">
         <span class="s-time">${esc(r.start_time)} ~ ${esc(r.end_time)}</span>
         <span>${esc(r.user_name)}</span>${userTypeTag(r.user_type)}${resTag(r.status)}
-      </div>`).join("");
-  }
+      </div>`).join("")
+    : `<div class="empty">${t("empty.noSchedule")}</div>`;
   const hist = document.getElementById("detailHistory");
-  if (!d.usage_history.length) {
-    hist.innerHTML = `<div class="empty">${t("empty.noHistory")}</div>`;
-  } else {
-    hist.innerHTML = d.usage_history.map((r) => `
+  hist.innerHTML = d.usage_history.length
+    ? d.usage_history.map((r) => `
       <div class="s-row">
         <span class="s-time">${esc(r.start_time)} ~ ${esc(r.end_time)}</span>
         <span>${esc(r.user_name)}</span>${userTypeTag(r.user_type)}${resTag(r.status)}
-      </div>`).join("");
-  }
+      </div>`).join("")
+    : `<div class="empty">${t("empty.noHistory")}</div>`;
+
+  // 同类仪器
+  const sim = document.getElementById("detailSimilar");
+  sim.innerHTML = (d.similar && d.similar.length)
+    ? `<div class="sim-list">${d.similar.map((e) => `
+        <div class="sim-item">
+          ${e.has_image ? `<img class="sim-thumb" src="/api/equipment/${e.id}/image?kind=device&t=${Date.now()}" alt="">` : `<span class="eq-thumb ph"></span>`}
+          <div class="sim-meta">
+            <a href="javascript:void(0)" onclick="openEquipDetail(${e.id})">${esc(tData('name', e.name))}</a>
+            <span class="mini-hint">${esc(tCat(e.category))} · ${esc(e.model || "-")} · ${esc(tData('loc', e.location) || "-")}</span>
+          </div>
+          <span class="tag ${EQUIP_TAG[e.status]}">${t("equip_status." + e.status)}</span>
+        </div>`).join("")}</div>`
+    : `<div class="empty">${t("detail.noSimilar")}</div>`;
+
+  switchDetailTab("info");
   document.getElementById("detailModal").classList.add("show");
 }
 function closeDetailModal() { document.getElementById("detailModal").classList.remove("show"); }
