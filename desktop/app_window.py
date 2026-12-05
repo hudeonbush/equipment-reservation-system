@@ -137,7 +137,7 @@ def main() -> None:
         background_color="#F4F7FC",
     )
 
-    url = f"http://127.0.0.1:{port}/"
+    url = f"http://127.0.0.1:{port}/?v=20261205c"
 
 
     def repaint(*_args) -> None:

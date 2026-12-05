@@ -28,6 +28,18 @@ import mailer
 db.init_db()
 
 app = FastAPI(title="实验设备预约系统", version="2.0.0")
+
+@app.middleware("http")
+async def no_cache_html(request: Request, call_next):
+    """HTML/JS/CSS 不缓存，避免更新后浏览器仍显示旧界面。"""
+    resp = await call_next(request)
+    path = request.url.path
+    if path in ("/", "/index.html", "/admin.html", "/user.html") or path.endswith((".js", ".css")):
+        resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        resp.headers["Pragma"] = "no-cache"
+        resp.headers["Expires"] = "0"
+    return resp
+
 FRONTEND_DIR = os.path.join(os.path.dirname(__file__), "..", "frontend")
 
 app.add_middleware(
