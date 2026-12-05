@@ -40,8 +40,22 @@ async function loadCats() {
     const r = await api("/api/equipment-categories");
     const sel = document.getElementById("bCat");
     sel.innerHTML = `<option value="">${t("filter.allCat")}</option>` +
-      (r.categories || []).map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+      (r.categories || []).map((c) => `<option value="${esc(c)}">${esc(tCat(c))}</option>`).join("");
+    const quick = document.getElementById("quickCats");
+    if (quick) {
+      quick.innerHTML = `<span class="quick-label">${t("search.quick")}</span>` +
+        (r.categories || []).slice(0, 7).map((c) =>
+          `<button type="button" class="chip" data-cat="${esc(c)}" onclick="setCatChip(this)">${esc(tCat(c))}</button>`).join("");
+    }
   } catch (e) { /* 分类加载失败不阻塞 */ }
+}
+
+function setCatChip(el) {
+  const cat = el.dataset.cat || "";
+  const sel = document.getElementById("bCat");
+  sel.value = sel.value === cat ? "" : cat;
+  document.querySelectorAll("#quickCats .chip").forEach((c) => c.classList.toggle("on", c.dataset.cat === sel.value));
+  loadEquip();
 }
 
 // 收藏状态
@@ -73,26 +87,64 @@ function favBtn(eid) {
   return `<button class="fav ${on ? "on" : ""}" title="${on ? t("fav.titleOn") : t("fav.titleOff")}" onclick="toggleFav(${eid}, event)">${on ? "♥" : "♡"}</button>`;
 }
 
-function renderEquipTable(list, bodyId, emptyText) {
-  const body = document.getElementById(bodyId);
-  if (!list.length) { body.innerHTML = `<tr><td colspan="9" class="empty">${emptyText}</td></tr>`; return; }
-  body.innerHTML = list.map((e) => {
-    const canBook = e.status === "available";
-    const btn = canBook
-      ? `<button class="btn sm primary" onclick="openResModal(${e.id}, '${esc(tData('name', e.name))}')">${t("btn.book")}</button>`
-      : `<span class="tag ${EQUIP_TAG[e.status]}">${t("equip_status." + e.status)}</span>`;
-    return `<tr>
-      <td data-label="${t("col.fav")}">${favBtn(e.id)}</td>
-      <td data-label="${t("col.name")}"><div class="eq-name-cell">${e.has_image ? `<img class="eq-thumb" src="/api/equipment/${e.id}/image?kind=device" alt="" />` : `<span class="eq-thumb ph"></span>`}<a href="javascript:void(0)" onclick="openEquipDetail(${e.id})">${esc(tData('name', e.name))}</a></div></td>
-      <td data-label="${t("col.category")}">${esc(tCat(e.category))}</td>
-      <td data-label="${t("col.model")}">${esc(e.model)}</td>
-      <td data-label="${t("col.location")}">${esc(tData('loc', e.location))}</td>
-      <td data-label="${t("col.status")}">${equipTag(e.status)}</td>
-      <td data-label="${t("col.manager")}">${esc(tData('owner', e.manager))}</td>
-      <td data-label="${t("col.desc")}">${esc(tData('desc', e.description))}</td>
-      <td data-label="${t("col.acts")}">${btn}</td>
-    </tr>`;
-  }).join("");
+let equipCache = {};
+
+function rememberEquip(list) {
+  (list || []).forEach((e) => { if (e && e.id != null) equipCache[e.id] = e; });
+}
+
+function equipName(e) {
+  return tData("name", e.name) || e.name || "";
+}
+
+const SPEC_I18N = {
+  "zh-TW": { "分辨率": "解析度", "波长范围": "波長範圍", "光谱带宽": "光譜頻寬", "电子枪": "電子槍", "磁场强度": "磁場強度", "共振频率": "共振頻率", "加速电压": "加速電壓", "放大倍数": "放大倍率" },
+  "en": { "分辨率": "Resolution", "波长范围": "Wavelength range", "光谱带宽": "Spectral bandwidth", "电子枪": "Electron gun", "磁场强度": "Field strength", "共振频率": "Resonance frequency", "加速电压": "Accelerating voltage", "放大倍数": "Magnification" },
+};
+
+function specLabel(s) {
+  return (SPEC_I18N[getLang()] || {})[s] || s;
+}
+
+function specChips(e) {
+  const lines = String(e.specs || "").split(/\n|；|;/).map((x) => x.trim()).filter(Boolean);
+  const picked = lines.slice(0, 2).map((x) => x.split(/[:：]/)[0].trim()).filter(Boolean);
+  return picked.length ? `<div class="eq-spec">${picked.map((x) => `<span>${esc(specLabel(x))}</span>`).join("")}</div>` : "";
+}
+
+function equipCard(e) {
+  const canBook = e.status === "available";
+  const name = equipName(e);
+  const img = e.has_image
+    ? `<img src="/api/equipment/${e.id}/image?kind=device" alt="${esc(name)}" loading="lazy" />`
+    : "";
+  return `<article class="eq-card">
+    <div class="eq-cover ${e.has_image ? "" : "ph"}" onclick="openEquipDetail(${e.id})">
+      ${img}${equipTag(e.status)}${favBtn(e.id)}
+    </div>
+    <div class="eq-body">
+      <div class="eq-cat">${esc(tCat(e.category) || t("common.other"))}</div>
+      <div class="eq-title" onclick="openEquipDetail(${e.id})" title="${esc(name)}">${esc(name)}</div>
+      <div class="eq-meta"><span>${esc(e.model || "-")}</span><span>${esc(tData("loc", e.location) || "-")}</span></div>
+      <div class="eq-desc">${esc(tData("desc", e.description) || "")}</div>
+      ${specChips(e)}
+      <div class="eq-foot">
+        <span class="owner">${t("col.manager")}：${esc(tData("owner", e.manager) || "-")}</span>
+        <button class="btn sm ghost" onclick="openEquipDetail(${e.id})">${t("equip.view")}</button>
+        ${canBook
+          ? `<button class="btn sm primary" onclick="openResFor(${e.id}, event)">${t("equip.book")}</button>`
+          : `<span class="tag ${EQUIP_TAG[e.status]}">${t("equip_status." + e.status)}</span>`}
+      </div>
+    </div>
+  </article>`;
+}
+
+function renderEquipCards(list, boxId, emptyText) {
+  const box = document.getElementById(boxId);
+  rememberEquip(list);
+  box.innerHTML = (list && list.length)
+    ? list.map(equipCard).join("")
+    : `<div class="eq-empty empty">${emptyText}</div>`;
 }
 
 // 设备详情：仪器信息 / 预约资源 / 同类仪器（借鉴湖南大学大型仪器共享平台的详情页分区）
@@ -103,15 +155,46 @@ function switchDetailTab(name) {
   document.querySelectorAll("#detailModal .tab-pane").forEach((p) => p.classList.toggle("active", p.id === "pane-" + name));
 }
 
+function specRows(raw) {
+  return String(raw || "").split(/\n/).map((line) => line.trim()).filter(Boolean).map((line) => {
+    const idx = line.search(/[:：]/);
+    if (idx > 0) return [specLabel(line.slice(0, idx).trim()), line.slice(idx + 1).trim()];
+    return ["参数", line];
+  });
+}
+
 async function openEquipDetail(id) {
   const d = await api(`/api/equipment/${id}`);
   curDetail = d;
-  document.getElementById("detailName").textContent = tData('name', d.name);
-  const media = document.getElementById("detailMedia");
-  media.style.display = (d.has_image || d.has_screen) ? "grid" : "none";
-  media.innerHTML = `
-    ${d.has_image ? `<figure><img src="/api/equipment/${d.id}/image?kind=device&t=${Date.now()}" alt=""><figcaption>${t("detail.deviceImage")}</figcaption></figure>` : ""}
-    ${d.has_screen ? `<figure><img src="/api/equipment/${d.id}/image?kind=screen&t=${Date.now()}" alt=""><figcaption>${t("detail.screenImage")}</figcaption></figure>` : ""}`;
+  rememberEquip([d]);
+
+  const name = equipName(d);
+  document.getElementById("detailName").textContent = name;
+  document.getElementById("detailCat").textContent = tCat(d.category) || t("common.other");
+  document.getElementById("detailStatus").innerHTML = equipTag(d.status);
+  document.getElementById("detailSub").textContent = [d.model, tData("loc", d.location)].filter(Boolean).join(" · ");
+  document.getElementById("detailLead").textContent = (d.features || tData("desc", d.description) || "").split(/\n/)[0];
+
+  // 海报区：设备图 + 平台截图
+  const gal = document.getElementById("detailGallery");
+  const shots = [];
+  if (d.has_image) shots.push(`<figure><img src="/api/equipment/${d.id}/image?kind=device&t=${Date.now()}" alt="${esc(name)}"><span class="g-cap">${t("detail.deviceImage")}</span></figure>`);
+  if (d.has_screen) shots.push(`<figure><img src="/api/equipment/${d.id}/image?kind=screen&t=${Date.now()}" alt=""><span class="g-cap">${t("detail.screenImage")}</span></figure>`);
+  gal.className = "detail-gallery" + (shots.length > 1 ? " with-screen" : "");
+  gal.innerHTML = shots.length ? shots.join("") : `<div class="g-empty"><b>⚙</b><span>${t("detail.galleryEmpty")}</span></div>`;
+
+  // 关键标签
+  const chips = [
+    d.asset_no ? `${t("equip.assetNo")} ${esc(d.asset_no)}` : "",
+    d.spec ? `${t("equip.spec")} ${esc(d.spec)}` : "",
+    d.manager ? `${t("col.manager")} ${esc(tData("owner", d.manager))}` : "",
+    d.fee_internal ? esc(d.fee_internal) : "",
+  ].filter(Boolean);
+  document.getElementById("detailChips").innerHTML = chips.map((x) => `<span>${x}</span>`).join("");
+
+  const bookBtn = document.getElementById("detailBookBtn");
+  bookBtn.disabled = d.status !== "available";
+  bookBtn.textContent = d.status === "available" ? t("detail.book") : t("equip_status." + d.status);
 
   // 使用统计条（使用者 / 预约次数 / 总机时 / 收藏）
   const st = d.stats || { users: 0, books: 0, hours: 0, favs: 0 };
@@ -122,7 +205,31 @@ async function openEquipDetail(id) {
     ["detail.statsFavs", st.favs],
   ].map(([k, v]) => `<div class="stat"><span class="stat-n">${v}</span><span class="stat-l">${t(k)}</span></div>`).join("");
 
-  // 收费标准卡片
+  // 仪器介绍：顶部已展示功能首行，这里仅补充其余内容，避免整段重复
+  const intro = document.getElementById("detailIntro");
+  const introLines = (d.features || "").split(/\n/).map(s => s.trim()).filter(Boolean);
+  const introBody = introLines.slice(1).join("\n");
+  if (introBody) {
+    intro.style.display = "block";
+    intro.innerHTML = `<div class="doc-title">${t("detail.intro")}</div><div class="doc-body">${esc(introBody).replace(/\n/g, "<br>")}</div>`;
+  } else { intro.style.display = "none"; }
+
+  // 档案信息
+  const items = [
+    ["col.category", tCat(d.category)], ["col.model", d.model],
+    ["col.location", tData("loc", d.location)], ["col.manager", tData("owner", d.manager)],
+    ["equip.assetNo", d.asset_no], ["equip.spec", d.spec],
+    ["equip.manufacturer", d.manufacturer], ["equip.origin", tData("origin", d.origin)],
+    ["equip.belongUnit", tData("unit", d.belong_unit)], ["equip.useNature", tData("nature", d.use_nature)],
+    ["equip.purchaseDate", d.purchase_date],
+    ["equip.ownerPhone", d.owner_phone], ["equip.ownerEmail", d.owner_email],
+    ["detail.contact", d.contact],
+  ].filter(([, v]) => v);
+  document.getElementById("detailInfo").innerHTML = `
+    <div class="d-item"><span class="d-k">${t("col.status")}</span><span class="d-v">${equipTag(d.status)}</span></div>
+    ${items.map(([k, v]) => `<div class="d-item"><span class="d-k">${t(k)}</span><span class="d-v">${esc(v)}</span></div>`).join("")}`;
+
+  // 收费标准
   const fee = document.getElementById("detailFee");
   if (d.fee_internal || d.fee_external || d.fee_note) {
     fee.style.display = "block";
@@ -130,63 +237,50 @@ async function openEquipDetail(id) {
       ${d.fee_internal ? `<div class="fee-row"><span>${t("detail.feeInternal")}</span><b>${esc(d.fee_internal)}</b></div>` : ""}
       ${d.fee_external ? `<div class="fee-row"><span>${t("detail.feeExternal")}</span><b>${esc(d.fee_external)}</b></div>` : ""}
       ${d.fee_note ? `<div class="fee-note">${esc(d.fee_note)}</div>` : ""}`;
-  } else {
-    fee.style.display = "none";
-    fee.innerHTML = "";
-  }
+  } else { fee.style.display = "none"; fee.innerHTML = ""; }
 
-  // 仪器档案（逐项展示，空值跳过）
-  const items = [
-    ["equip.assetNo", d.asset_no], ["equip.spec", d.spec], ["col.model", d.model],
-    ["equip.origin", d.origin], ["equip.manufacturer", d.manufacturer],
-    ["equip.belongUnit", d.belong_unit], ["equip.useNature", d.use_nature],
-    ["equip.purchaseDate", d.purchase_date], ["col.category", tCat(d.category)],
-    ["col.location", tData('loc', d.location)], ["col.manager", tData('owner', d.manager)],
-    ["equip.ownerPhone", d.owner_phone], ["equip.ownerEmail", d.owner_email],
-  ].filter(([, v]) => v);
-  document.getElementById("detailInfo").innerHTML = `
-    <div class="d-item"><span class="d-k">${t("col.status")}</span><span class="d-v">${equipTag(d.status)}</span></div>
-    ${items.map(([k, v]) => `<div class="d-item"><span class="d-k">${t(k)}</span><span class="d-v">${esc(v)}</span></div>`).join("")}
-    ${d.description ? `<div class="d-item full"><span class="d-k">${t("col.desc")}</span><span class="d-v">${esc(tData('desc', d.description))}</span></div>` : ""}
-    ${d.contact ? `<div class="d-item full"><span class="d-k">${t("detail.contact")}</span><span class="d-v">${esc(d.contact)}</span></div>` : ""}`;
-
-  // 技术资料分区
+  // 技术资料：功能特色 / 样品要求 / 使用说明 / 备注
   const docs = [
-    ["detail.specs", d.specs],
     ["detail.features", d.features],
     ["detail.noteSample", d.note_sample],
     ["detail.noteUsage", d.note_usage],
     ["detail.remark", d.remark],
   ].filter(([, v]) => v);
   document.getElementById("detailDocs").innerHTML = docs.map(([k, v]) => `
-    <div class="doc-sec">
-      <div class="doc-title">${t(k)}</div>
-      <div class="doc-body">${esc(v).replace(/\n/g, "<br>")}</div>
-    </div>`).join("");
+    <div class="doc-sec"><div class="doc-title">${t(k)}</div><div class="doc-body">${esc(v).replace(/\n/g, "<br>")}</div></div>`).join("");
 
-  // 预约资源：排期时间表 + 使用记录
+  // 技术参数
+  const rows = specRows(d.specs);
+  document.getElementById("detailSpecs").innerHTML = rows.length
+    ? `<table><tbody>${rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("")}</tbody></table>`
+    : `<div class="spec-empty">${t("detail.specsEmpty")}</div>`;
+  const metaItems = [
+    ["equip.assetNo", d.asset_no], ["equip.spec", d.spec],
+    ["equip.manufacturer", d.manufacturer], ["equip.origin", tData("origin", d.origin)],
+    ["equip.belongUnit", tData("unit", d.belong_unit)], ["equip.purchaseDate", d.purchase_date],
+    ["equip.useNature", tData("nature", d.use_nature)],
+  ].filter(([, v]) => v);
+  document.getElementById("detailSpecMeta").innerHTML = metaItems.length
+    ? metaItems.map(([k, v]) => `<div class="d-item"><span class="d-k">${t(k)}</span><span class="d-v">${esc(v)}</span></div>`).join("")
+    : "";
+
+  // 预约排期 + 使用记录
   const sch = document.getElementById("detailSchedule");
   let ttRows = [];
   try {
     const sd = await api(`/api/equipment/${id}/schedule`);
     ttRows = sd.list || [];
-  } catch (e) {
-    ttRows = d.schedule || [];
-  }
+  } catch (e) { ttRows = d.schedule || []; }
   if (!ttRows.length) {
-    sch.innerHTML = `<div class="empty">${t("empty.noSchedule")}</div>`;
+    sch.innerHTML = `<div class="empty compact">${t("empty.noSchedule")}</div>`;
   } else {
     sch.innerHTML = `<div id="ttDetailBox" class="tt-wrap" style="--tt-h:360px"></div>`;
     Timetable.render(document.getElementById("ttDetailBox"), ttRows, { mode: "user" });
   }
   const hist = document.getElementById("detailHistory");
-  hist.innerHTML = d.usage_history.length
-    ? d.usage_history.map((r) => `
-      <div class="s-row">
-        <span class="s-time">${esc(r.start_time)} ~ ${esc(r.end_time)}</span>
-        <span>${esc(r.user_name)}</span>${userTypeTag(r.user_type)}${resTag(r.status)}
-      </div>`).join("")
-    : `<div class="empty">${t("empty.noHistory")}</div>`;
+  hist.innerHTML = (d.usage_history && d.usage_history.length)
+    ? d.usage_history.map((r) => `<div class="s-row"><span class="s-time">${esc(r.start_time)} ~ ${esc(r.end_time)}</span><span>${esc(r.user_name)}</span>${userTypeTag(r.user_type)}${resTag(r.status)}</div>`).join("")
+    : `<div class="empty compact">${t("empty.noHistory")}</div>`;
 
   // 同类仪器
   const sim = document.getElementById("detailSimilar");
@@ -194,17 +288,32 @@ async function openEquipDetail(id) {
     ? `<div class="sim-list">${d.similar.map((e) => `
         <div class="sim-item">
           ${e.has_image ? `<img class="sim-thumb" src="/api/equipment/${e.id}/image?kind=device&t=${Date.now()}" alt="">` : `<span class="eq-thumb ph"></span>`}
-          <div class="sim-meta">
-            <a href="javascript:void(0)" onclick="openEquipDetail(${e.id})">${esc(tData('name', e.name))}</a>
-            <span class="mini-hint">${esc(tCat(e.category))} · ${esc(e.model || "-")} · ${esc(tData('loc', e.location) || "-")}</span>
-          </div>
+          <div class="sim-meta"><a href="javascript:void(0)" onclick="openEquipDetail(${e.id})">${esc(tData("name", e.name))}</a><span class="mini-hint">${esc(tCat(e.category))} · ${esc(e.model || "-")} · ${esc(tData("loc", e.location) || "-")}</span></div>
           <span class="tag ${EQUIP_TAG[e.status]}">${t("equip_status." + e.status)}</span>
         </div>`).join("")}</div>`
     : `<div class="empty">${t("detail.noSimilar")}</div>`;
 
   switchDetailTab("info");
+  const modal = document.querySelector("#detailModal .detail-modal");
+  if (modal) modal.scrollTop = 0;
   document.getElementById("detailModal").classList.add("show");
 }
+
+function bookCurrentDetail() {
+  if (!curDetail) return;
+  if (curDetail.status !== "available") return;
+  const d = curDetail;
+  closeDetailModal();
+  openResModal(d.id, equipName(d));
+}
+
+function showDetailSchedule() {
+  switchDetailTab("res");
+  const box = document.querySelector("#detailModal .detail-modal");
+  const tabs = document.getElementById("detailTabs");
+  if (box && tabs) box.scrollTop = tabs.offsetTop - 12;
+}
+
 function closeDetailModal() { document.getElementById("detailModal").classList.remove("show"); }
 
 // 设备排期加载（预约冲突可视化：时间表，姓名脱敏）
@@ -217,7 +326,7 @@ async function loadSchedule(eid) {
     const rows = d.list || [];
     hint.textContent = t("schedule.hint", { n: rows.length });
     if (!rows.length) {
-      box.innerHTML = `<div class="empty">${t("schedule.free")}</div>`;
+      box.innerHTML = `<div class="empty compact">${t("schedule.free")}</div>`;
       return;
     }
     box.innerHTML = `<div id="ttResBox" class="tt-wrap" style="--tt-h:320px"></div>`;
@@ -233,14 +342,63 @@ async function loadEquip() {
   const status = document.getElementById("bStatus").value;
   const category = document.getElementById("bCat").value;
   const list = await api(`/api/equipment?kw=${encodeURIComponent(kw)}&status=${status}&category=${encodeURIComponent(category)}`);
-  renderEquipTable(list, "browseBody", t("empty.equipment"));
+  const cnt = document.getElementById("equipCount");
+  if (cnt) cnt.textContent = t("search.count", { n: list.length });
+  document.querySelectorAll("#quickCats .chip").forEach((c) => c.classList.toggle("on", c.dataset.cat === category));
+  renderEquipCards(list, "browseBody", t("empty.equipment"));
 }
 
 // 我的收藏
 async function loadFavorites() {
   const list = await api(`/api/equipment`);
   const favs = list.filter((e) => favIds.has(e.id));
-  renderEquipTable(favs, "favBody", t("empty.favorites"));
+  renderEquipCards(favs, "favBody", t("empty.favorites"));
+}
+
+function openResFor(id, ev) {
+  if (ev) { ev.stopPropagation(); ev.preventDefault(); }
+  const e = equipCache[id];
+  if (!e) { openEquipDetail(id); return; }
+  openResModal(id, equipName(e));
+}
+
+function pad2(n) { return String(n).padStart(2, "0"); }
+function localInput(d) {
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+function setQuickDate(kind) {
+  const now = new Date();
+  const target = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (kind === "today") {
+    // 今天
+  } else if (kind === "tomorrow") {
+    target.setDate(target.getDate() + 1);
+  } else if (kind === "sat") {
+    const diff = (6 - now.getDay() + 7) % 7;
+    target.setDate(target.getDate() + diff);
+  } else if (kind === "sun") {
+    const diff = (7 - now.getDay()) % 7;
+    target.setDate(target.getDate() + diff);
+  }
+  let sh = 9, eh = 12;
+  const sameDay = target.toDateString() === now.toDateString();
+  if (sameDay) {
+    const mins = now.getHours() * 60 + now.getMinutes();
+    if (mins >= 21 * 60) {
+      target.setDate(target.getDate() + 1);
+      sh = 9; eh = 12;
+    } else if (mins >= 8 * 60) {
+      sh = Math.min(22, Math.floor(mins / 60) + 1);
+      eh = sh + 2;
+      if (eh > 24) { target.setDate(target.getDate() + 1); sh = 9; eh = 12; }
+    }
+  }
+  const st = new Date(target.getFullYear(), target.getMonth(), target.getDate(), sh, 0);
+  const en = new Date(target.getFullYear(), target.getMonth(), target.getDate(), eh, 0);
+  document.getElementById("resStart").value = localInput(st);
+  document.getElementById("resEnd").value = localInput(en);
+  document.querySelectorAll("#quickDates .quick-date").forEach((b) => b.classList.toggle("on", b.dataset.q === kind));
 }
 
 // 预约弹窗
@@ -250,7 +408,9 @@ function openResModal(id, name) {
   document.getElementById("resMsg").className = "msg";
   document.getElementById("resStart").value = "";
   document.getElementById("resEnd").value = "";
+  document.getElementById("resStart").min = localInput(new Date());
   document.getElementById("resPurpose").value = "";
+  document.querySelectorAll("#quickDates .quick-date").forEach((b) => b.classList.remove("on"));
   document.getElementById("resModal").classList.add("show");
   loadSchedule(id); // 打开即显示设备排期
 }

@@ -10,6 +10,7 @@ import threading
 import time
 
 APP_NAME = "实验设备预约系统"
+APP_VERSION = "2.3.0"
 DATA_DIR_NAME = "设备预约系统"
 DEFAULT_ADMIN_PASSWORD = "Rs2026Ers@Ab1"
 WINDOW_SIZE = (1360, 900)
@@ -91,8 +92,16 @@ def prepare_env(cfg: dict) -> tuple[str, str, int, str]:
 
     os.environ.pop("DATABASE_URL", None)
     os.environ["ERS_DATA_DIR"] = data_dir
-    if os.path.exists(os.path.join(data_dir, "admin.db")):
-        os.environ.pop("ADMIN_PASSWORD", None)
+    # 管理员密码以 ADMIN_PASSWORD.txt 为准，并在每次启动时同步到数据库。
+    # 这样升级安装包后，README 里写的初始密码不会和旧库里的哈希对不上。
+    pw_file = os.path.join(data_dir, "ADMIN_PASSWORD.txt")
+    if os.path.exists(pw_file):
+        try:
+            with open(pw_file, "r", encoding="utf-8") as fh:
+                pw = fh.read().strip()
+        except Exception:
+            pw = ""
+        os.environ["ADMIN_PASSWORD"] = pw or DEFAULT_ADMIN_PASSWORD
     else:
         os.environ["ADMIN_PASSWORD"] = DEFAULT_ADMIN_PASSWORD
 
@@ -137,7 +146,7 @@ def main() -> None:
         background_color="#F4F7FC",
     )
 
-    url = f"http://127.0.0.1:{port}/?v=20261205c"
+    url = f"http://127.0.0.1:{port}/?v=20261205h"
 
 
     def repaint(*_args) -> None:

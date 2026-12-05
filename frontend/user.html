@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title data-i18n="title.user">预约人门户 · 实验设备预约系统</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-  <link rel="stylesheet" href="/css/style.css?v=20261204k" />
-  <link rel="stylesheet" href="/css/timetable.css?v=20261204k" />
+  <link rel="stylesheet" href="/css/style.css?v=20261205h" />
+  <link rel="stylesheet" href="/css/timetable.css?v=20261205h" />
 </head>
 <body>
   <div class="topbar">
@@ -37,7 +37,10 @@
     <!-- 设备查询 -->
     <div class="panel active" id="p-browse">
       <div class="toolbar">
-        <input class="search" id="bKw" placeholder="搜索 名称/型号/位置/负责人" data-i18n-ph="search.equipment" oninput="loadEquip()" />
+        <div class="search-wrap">
+          <span class="search-ico">⌕</span>
+          <input class="search" id="bKw" placeholder="搜索 名称/型号/参数/介绍" data-i18n-ph="search.equipment" oninput="loadEquip()" />
+        </div>
         <select id="bCat" onchange="loadEquip()">
           <option value="" data-i18n="filter.allCat">全部分类</option>
         </select>
@@ -47,13 +50,11 @@
           <option value="maintenance" data-i18n="equip_status.maintenance">维护中</option>
           <option value="disabled" data-i18n="equip_status.disabled">停用</option>
         </select>
+        <span class="spacer"></span>
+        <span class="count-pill" id="equipCount"></span>
       </div>
-      <table class="card-mobile">
-        <thead><tr>
-          <th data-i18n="col.fav">收藏</th><th data-i18n="col.name">名称</th><th data-i18n="col.category">分类</th><th data-i18n="col.model">型号</th><th data-i18n="col.location">位置</th><th data-i18n="col.status">状态</th><th data-i18n="col.manager">负责人</th><th data-i18n="col.desc">描述</th><th data-i18n="col.acts">操作</th>
-        </tr></thead>
-        <tbody id="browseBody"></tbody>
-      </table>
+      <div class="quick-row" id="quickCats"></div>
+      <div class="eq-grid" id="browseBody"></div>
     </div>
 
     <!-- 我的收藏 -->
@@ -61,12 +62,7 @@
       <div class="toolbar">
         <span class="mini-hint" data-i18n="fav.hint">点设备旁的 ♥ 收藏常用设备，便于快速预约</span>
       </div>
-      <table class="card-mobile">
-        <thead><tr>
-          <th data-i18n="col.fav">收藏</th><th data-i18n="col.name">名称</th><th data-i18n="col.category">分类</th><th data-i18n="col.model">型号</th><th data-i18n="col.location">位置</th><th data-i18n="col.status">状态</th><th data-i18n="col.manager">负责人</th><th data-i18n="col.desc">描述</th><th data-i18n="col.acts">操作</th>
-        </tr></thead>
-        <tbody id="favBody"></tbody>
-      </table>
+      <div class="eq-grid" id="favBody"></div>
     </div>
 
     <!-- 我的预约 -->
@@ -120,6 +116,14 @@
         <div class="schedule-title"><span data-i18n="res.schedule">本设备排期时间表</span> <span class="mini-hint" id="scheduleHint"></span></div>
         <div id="scheduleList" class="schedule-list"></div>
       </div>
+      <div class="quick-dates" id="quickDates">
+        <span class="quick-label" data-i18n="res.quick">快速选择日期</span>
+        <button type="button" class="quick-date" data-q="today" onclick="setQuickDate('today')" data-i18n="res.today">今天</button>
+        <button type="button" class="quick-date" data-q="tomorrow" onclick="setQuickDate('tomorrow')" data-i18n="res.tomorrow">明天</button>
+        <button type="button" class="quick-date" data-q="sat" onclick="setQuickDate('sat')" data-i18n="res.saturday">本周六</button>
+        <button type="button" class="quick-date" data-q="sun" onclick="setQuickDate('sun')" data-i18n="res.sunday">本周日</button>
+      </div>
+      <div class="weekend-hint" data-i18n="res.weekendHint">周六、周日和节假日均可预约；已被占用的时段提交时会被拦截。</div>
       <div class="field"><label data-i18n="res.startTime">开始时间</label><input id="resStart" type="datetime-local" /></div>
       <div class="field"><label data-i18n="res.endTime">结束时间</label><input id="resEnd" type="datetime-local" /></div>
       <div class="field"><label data-i18n="res.purpose">用途说明</label><textarea id="resPurpose" rows="3" placeholder="如：样品表面形貌表征" data-i18n-ph="res.purpose.ph"></textarea></div>
@@ -133,20 +137,44 @@
 
   <!-- 设备详情弹窗 -->
   <div class="modal-mask" id="detailModal">
-    <div class="modal wide">
-      <h3><span data-i18n="detail.title">设备详情</span>：<span id="detailName"></span></h3>
+    <div class="modal wide detail-modal">
+      <div class="detail-hero">
+        <div class="detail-gallery" id="detailGallery"></div>
+        <div class="detail-hero-main">
+          <div class="detail-eyebrow"><span id="detailCat"></span><span id="detailStatus"></span></div>
+          <h2 id="detailName"></h2>
+          <div class="detail-sub" id="detailSub"></div>
+          <p class="detail-lead" id="detailLead"></p>
+          <div class="detail-chips" id="detailChips"></div>
+          <div class="detail-actions">
+            <button class="btn primary" id="detailBookBtn" onclick="bookCurrentDetail()" data-i18n="detail.book">预约此设备</button>
+            <button class="btn ghost" onclick="showDetailSchedule()" data-i18n="detail.viewSchedule">查看排期</button>
+            <button class="btn warn" onclick="openRepairModal()" data-i18n="detail.repair">报修此设备</button>
+          </div>
+        </div>
+      </div>
+
       <div class="stat-strip" id="detailStats"></div>
+
       <div class="tabs" id="detailTabs">
         <button class="tab active" data-tab="info" onclick="switchDetailTab('info')" data-i18n="detail.tabInfo">仪器信息</button>
-        <button class="tab" data-tab="res" onclick="switchDetailTab('res')" data-i18n="detail.tabRes">预约资源</button>
+        <button class="tab" data-tab="specs" onclick="switchDetailTab('specs')" data-i18n="detail.tabSpecs">技术参数</button>
+        <button class="tab" data-tab="res" onclick="switchDetailTab('res')" data-i18n="detail.tabRes">预约排期</button>
         <button class="tab" data-tab="similar" onclick="switchDetailTab('similar')" data-i18n="detail.tabSimilar">同类仪器</button>
       </div>
+
       <div class="tab-pane active" id="pane-info">
-        <div class="eq-media" id="detailMedia"></div>
-        <div class="fee-card" id="detailFee"></div>
+        <div class="doc-sec" id="detailIntro"></div>
         <div class="detail-grid" id="detailInfo"></div>
+        <div class="fee-card" id="detailFee"></div>
         <div id="detailDocs"></div>
       </div>
+
+      <div class="tab-pane" id="pane-specs">
+        <div class="spec-table" id="detailSpecs"></div>
+        <div class="detail-grid" id="detailSpecMeta"></div>
+      </div>
+
       <div class="tab-pane" id="pane-res">
         <div class="page-title" style="font-size:15px;margin:16px 0 6px" data-i18n="detail.schedule">设备排期时间表</div>
         <div class="mini-hint" style="margin-bottom:8px" data-i18n="tt.hintUser">仅显示脱敏姓名，保护预约人隐私；本人预约高亮标记</div>
@@ -154,12 +182,13 @@
         <div class="page-title" style="font-size:15px;margin:16px 0 10px" data-i18n="detail.history">最近使用记录</div>
         <div id="detailHistory"></div>
       </div>
+
       <div class="tab-pane" id="pane-similar">
         <div id="detailSimilar"></div>
       </div>
+
       <div class="acts">
         <button class="btn" onclick="closeDetailModal()" data-i18n="btn.close">关闭</button>
-        <button class="btn" style="background:#e67e22;color:#fff" onclick="openRepairModal()" data-i18n="detail.repair">报修此设备</button>
       </div>
     </div>
   </div>
@@ -178,10 +207,10 @@
     </div>
   </div>
 
-  <script src="/js/i18n.js?v=20261204k"></script>
-  <script src="/js/common.js?v=20261204k"></script>
-  <script src="/js/timetable.js?v=20261204k"></script>
-  <script src="/js/user.js?v=20261204k"></script>
+  <script src="/js/i18n.js?v=20261205h"></script>
+  <script src="/js/common.js?v=20261205h"></script>
+  <script src="/js/timetable.js?v=20261205h"></script>
+  <script src="/js/user.js?v=20261205h"></script>
 </body>
 </html>
 

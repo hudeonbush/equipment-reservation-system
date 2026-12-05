@@ -1230,6 +1230,7 @@ def init_db() -> None:
     _migrate()
     _seed()
     _backfill_categories()
+    _enrich_demo_equipment()
     _sync_admin_password()
 
 
@@ -1270,6 +1271,129 @@ def _seed() -> None:
                     name=name, model=model, location=loc, status=st,
                     manager=mgr, description=desc, category=cat, created_at=now_str(),
                 ))
+
+
+
+# 示例设备档案：仅在字段为空或仍是初始占位文案时补齐，不覆盖管理员后续编辑。
+_DEMO_DETAILS = {
+    "扫描电子显微镜": dict(
+        description="日立 SU-70 场发射扫描电子显微镜，用于材料表面形貌、断口和粉末颗粒的高分辨观察，配合能谱可完成微区元素分析。",
+        features="超高分辨率场发射电子枪；低加速电压下可直接观察不导电样品；五轴样品台适合大尺寸与多角度观察；可扩展 EDS、STEM 与 EBIC 探测器。",
+        specs="电子枪: 肖特基场发射\n分辨率: 1.0 nm @ 15 kV / 1.6 nm @ 1 kV\n加速电压: 0.5–30 kV\n放大倍率: 10×–100,000×\n样品台: 五轴，最大样品 110 mm\n探测器: SE / BSE / EDS\n真空系统: 涡轮分子泵 + 机械泵",
+        contact="王教授 · 实验楼A座301 · 0574-8760 3011 · sem@lab.edu.cn",
+        asset_no="SEM-2020-001", spec="SU-70", origin="日本", manufacturer="Hitachi",
+        belong_unit="材料分析中心", use_nature="科研 / 教学", purchase_date="2020-09",
+        owner_phone="0574-8760 3011", owner_email="sem@lab.edu.cn",
+        fee_internal="校内 80 元/小时", fee_external="校外 160 元/小时", fee_note="含基础耗材；喷金/喷碳另计 30 元/次。",
+        note_sample="粉末样品需分散后滴膜，块体样品不超过 10×10×5 mm；磁性样品请提前说明。",
+        note_usage="首次使用须完成 2 小时培训并在管理员陪同下操作；换样前确认真空就绪。",
+        remark="预约后请提前 10 分钟到实验楼A座301 登记。",
+    ),
+    "紫外可见分光光度计": dict(
+        description="岛津 UV-2600 双光束紫外可见分光光度计，用于溶液吸光度、透过率与浓度定量，配积分球可测固体粉末和薄膜。",
+        features="双光束光学系统，基线稳定；波长范围覆盖紫外到可见；谱带宽可调；支持积分球、多联池与软件定量。",
+        specs="波长范围: 185–900 nm\n光谱带宽: 0.1–5 nm\n波长准确度: ±0.3 nm\n光度范围: -4–4 Abs\n扫描速度: 快 / 中 / 慢三档\n附件: 积分球、恒温池架",
+        contact="陈老师 · 实验楼B座102 · 0574-8760 3102 · uv@lab.edu.cn",
+        asset_no="UV-2019-002", spec="UV-2600", origin="日本", manufacturer="Shimadzu",
+        belong_unit="光谱分析室", use_nature="科研 / 教学", purchase_date="2019-06",
+        owner_phone="0574-8760 3102", owner_email="uv@lab.edu.cn",
+        fee_internal="校内 20 元/小时", fee_external="校外 40 元/小时", fee_note="常规比色皿测试；积分球模式另计 30 元/次。",
+        note_sample="溶液需过滤并避免气泡；固体薄膜尺寸不超过 40×40 mm。",
+        note_usage="开机预热 20 分钟；更换光源后需由管理员重新校准。",
+        remark="测试前后请清洁比色皿，废液按实验室规定回收。",
+    ),
+    "高速冷冻离心机": dict(
+        description="日立 CF16RX 高速冷冻离心机，适用于细胞、蛋白、核酸等生物样品的低温分离与沉淀，转速与温度可精确设定。",
+        features="最高 16,000 rpm；冷冻温控 4–40°C；多种角转子与水平转子可选；具备不平衡与超温保护。",
+        specs="最高转速: 16,000 rpm\n最大离心力: 21,000 × g\n温度范围: 4–40°C\n容量: 4×100 mL（角转子）\n定时: 1–99 分钟\n安全保护: 不平衡、超温、门锁",
+        contact="陈老师 · 实验楼B座105 · 0574-8760 3105 · centrifuge@lab.edu.cn",
+        asset_no="CF-2018-003", spec="CF16RX", origin="日本", manufacturer="Hitachi",
+        belong_unit="生物制备室", use_nature="科研 / 教学", purchase_date="2018-11",
+        owner_phone="0574-8760 3105", owner_email="centrifuge@lab.edu.cn",
+        fee_internal="校内 15 元/小时", fee_external="校外 30 元/小时", fee_note="转子与离心管自备；特殊转子请提前预约。",
+        note_sample="样品必须对称配平；离心管需与转子匹配并检查密封。",
+        note_usage="运行中不得开盖；异常震动立即按停止键并联系管理员。",
+        remark="设备维护期间暂停预约，恢复时间以公告为准。",
+    ),
+    "核磁共振波谱仪": dict(
+        description="Bruker Avance 400 MHz 核磁共振波谱仪，用于有机小分子结构鉴定、反应动力学与定量分析，支持多种一维和二维实验。",
+        features="400 MHz UltraShield 超导磁体；BBFO 宽带探头；变温单元 -20–80°C；自动进样与 TopSpin 采集处理软件。",
+        specs="磁场强度: 9.4 T\n共振频率: 400 MHz（1H）\n探头: BBFO 宽带正相\n变温范围: -20–80°C\n样品管: 5 mm\n溶剂: 常用氘代溶剂",
+        contact="赵研究员 · 实验楼C座201 · 0574-8760 3201 · nmr@lab.edu.cn",
+        asset_no="NMR-2021-004", spec="Bruker 400M", origin="德国", manufacturer="Bruker",
+        belong_unit="波谱分析中心", use_nature="科研 / 教学", purchase_date="2021-03",
+        owner_phone="0574-8760 3201", owner_email="nmr@lab.edu.cn",
+        fee_internal="校内 60 元/小时", fee_external="校外 120 元/小时", fee_note="含常规 1H/13C 实验；二维谱与变温实验另计。",
+        note_sample="样品需干燥、无顺磁杂质；氘代溶剂与内标自备，样品量不少于 10 mg。",
+        note_usage="首次使用须完成安全培训；严禁擅自插入样品或调整磁体部分。",
+        remark="预约时请在用途中注明实验类型（1H、13C 或二维）。",
+    ),
+    "激光共聚焦显微镜": dict(
+        description="蔡司 LSM 880 激光共聚焦显微镜，用于活细胞、组织切片与荧光标记样品的二维/三维成像，支持多通道与时间序列采集。",
+        features="多激光器配置；高数值孔径物镜；活细胞培养与温控模块；Z 轴层扫与三维重建。",
+        specs="激光器: 405 / 488 / 561 / 640 nm\n物镜: 10×–100× 油镜/水镜\n扫描模式: 点扫描、共振扫描\nZ 轴步进: 最小 0.1 μm\n温控: 37°C、5% CO2（选配）",
+        contact="王教授 · 实验楼A座305 · 0574-8760 3015 · confocal@lab.edu.cn",
+        asset_no="LSM-2020-005", spec="LSM 880", origin="德国", manufacturer="Zeiss",
+        belong_unit="显微成像中心", use_nature="科研 / 教学", purchase_date="2020-12",
+        owner_phone="0574-8760 3015", owner_email="confocal@lab.edu.cn",
+        fee_internal="校内 100 元/小时", fee_external="校外 200 元/小时", fee_note="含常规成像；活细胞培养与三维重建另计。",
+        note_sample="玻底培养皿或载玻片需匹配物镜工作距离；荧光样品请避光保存。",
+        note_usage="首次使用须完成培训；油镜使用后必须清洁，避免激光长时间照射同一点。",
+        remark="预约时注明通道与物镜需求，便于管理员提前准备。",
+    ),
+    "气相色谱质谱联用仪": dict(
+        description="岛津 GCMS-QP2020 气相色谱质谱联用仪，用于挥发性有机物分离与定性定量分析，适用于环境、材料与化工样品。",
+        features="高灵敏度四极杆质谱；EI/CI 离子源；自动进样器；支持 Scan/SIM 同时采集。",
+        specs="质量范围: m/z 10–1,000\n扫描速度: 最高 20,000 u/s\n离子源: EI / CI\n色谱柱: 毛细管柱（按方法配置）\n进样方式: 液体自动进样",
+        contact="赵研究员 · 实验楼C座210 · 0574-8760 3210 · gcms@lab.edu.cn",
+        asset_no="GCMS-2019-006", spec="GCMS-QP2020", origin="日本", manufacturer="Shimadzu",
+        belong_unit="色谱质谱室", use_nature="科研 / 教学", purchase_date="2019-10",
+        owner_phone="0574-8760 3210", owner_email="gcms@lab.edu.cn",
+        fee_internal="校内 70 元/小时", fee_external="校外 140 元/小时", fee_note="含常规 EI 模式；衍生化与前处理另计。",
+        note_sample="样品需过滤、无颗粒；高沸点或强基体样品请先与管理员沟通。",
+        note_usage="设备检定期间暂停预约；更换色谱柱需管理员操作。",
+        remark="待检定完成后开放，具体时间以公告为准。",
+    ),
+}
+
+_DEMO_IMAGES = {
+    "扫描电子显微镜": "sem.jpg",
+    "紫外可见分光光度计": "uv.jpg",
+    "高速冷冻离心机": "centrifuge.jpg",
+    "核磁共振波谱仪": "nmr.jpg",
+}
+
+
+def _enrich_demo_equipment() -> None:
+    """为示例设备补齐介绍、参数、联系方式和图片；已有非空内容不覆盖。"""
+    text_cols = [
+        "description", "specs", "contact", "asset_no", "spec", "origin", "manufacturer",
+        "belong_unit", "use_nature", "purchase_date", "owner_phone", "owner_email",
+        "fee_internal", "fee_external", "fee_note", "features", "note_sample",
+        "note_usage", "remark",
+    ]
+    with admin_engine.begin() as c:
+        for name, detail in _DEMO_DETAILS.items():
+            row = c.execute(select(equipment).where(equipment.c.name == name)).mappings().first()
+            if not row:
+                continue
+            vals = {}
+            for col in text_cols:
+                cur = row.get(col)
+                if not cur or (col in ("description", "features") and len(str(cur).strip()) < 30):
+                    if col in detail:
+                        vals[col] = detail[col]
+            if row.get("category") in (None, "", "其他"):
+                vals["category"] = detail.get("category", "")
+            fname = _DEMO_IMAGES.get(name)
+            if fname and row.get("image_data") is None:
+                path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "seed_images", fname)
+                if os.path.exists(path):
+                    with open(path, "rb") as fh:
+                        vals["image_data"] = fh.read()
+                    vals["image_mime"] = "image/jpeg"
+            if vals:
+                c.execute(update(equipment).where(equipment.c.id == row["id"]).values(**vals))
 
 
 _CATEGORY_BY_NAME = {

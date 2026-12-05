@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title data-i18n="title.admin">管理后台 · 实验设备预约系统</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-  <link rel="stylesheet" href="/css/style.css?v=20261204k" />
-  <link rel="stylesheet" href="/css/timetable.css?v=20261204k" />
+  <link rel="stylesheet" href="/css/style.css?v=20261205h" />
+  <link rel="stylesheet" href="/css/timetable.css?v=20261205h" />
 </head>
 <body>
   <!-- 管理员独立登录闸门：未登录只显示此登录框，预约人前台看不到任何管理员入口 -->
@@ -108,7 +108,7 @@
       </div>
       <table>
         <thead><tr>
-          <th data-i18n="col.id">ID</th><th data-i18n="col.equipment">设备</th><th data-i18n="col.reserver">预约人</th><th data-i18n="col.type">类型</th><th data-i18n="col.start">开始</th><th data-i18n="col.end">结束</th><th data-i18n="col.purpose">用途</th><th data-i18n="col.status">状态</th><th data-i18n="col.acts">操作</th>
+          <th data-i18n="col.id">ID</th><th data-i18n="col.equipment">设备</th><th data-i18n="col.reserver">预约人</th><th data-i18n="col.type">类型</th><th data-i18n="col.time">时段</th><th data-i18n="col.purpose">用途</th><th data-i18n="col.status">状态</th><th data-i18n="col.acts">操作</th>
         </tr></thead>
         <tbody id="resBody"></tbody>
       </table>
@@ -243,8 +243,11 @@
       <h3 id="eqModalTitle" data-i18n="equip.modalNew">新增设备</h3>
       <input type="hidden" id="eqId" />
       <div class="field"><label data-i18n="equip.nameReq">名称 *</label><input id="eqName" /></div>
-      <div class="field"><label data-i18n="col.category">分类</label><input id="eqCategory" placeholder="如：显微镜 / 离心机 / 光谱仪" data-i18n-ph="equip.category.ph" /></div>
-      <div class="field"><label data-i18n="col.model">型号</label><input id="eqModel" /></div>
+      <div class="grid2">
+        <div class="field"><label data-i18n="col.category">分类</label><input id="eqCategory" placeholder="如：显微镜 / 离心机 / 光谱仪" data-i18n-ph="equip.category.ph" /></div>
+        <div class="field"><label data-i18n="col.model">型号</label><input id="eqModel" /></div>
+      </div>
+      <div class="grid2">
       <div class="field"><label data-i18n="col.location">位置</label><input id="eqLocation" /></div>
       <div class="field"><label data-i18n="col.status">状态</label>
         <select id="eqState">
@@ -252,6 +255,7 @@
           <option value="maintenance" data-i18n="equip_status.maintenance">维护中</option>
           <option value="disabled" data-i18n="equip_status.disabled">停用</option>
         </select>
+      </div>
       </div>
       <div class="field"><label data-i18n="equip.manager">负责人</label><input id="eqManager" /></div>
       <div class="field"><label data-i18n="col.desc">描述</label><textarea id="eqDesc" rows="3"></textarea></div>
@@ -268,6 +272,8 @@
             <option value="" data-i18n="opt.none">未填写</option>
             <option value="科研" data-i18n="nature.research">科研</option>
             <option value="教学" data-i18n="nature.teaching">教学</option>
+            <option value="科研 / 教学" data-i18n="nature.researchTeach">科研 / 教学</option>
+            <option value="教学 / 科研" data-i18n="nature.teachingResearch">教学 / 科研</option>
             <option value="公共服务" data-i18n="nature.public">公共服务</option>
           </select>
         </div>
@@ -277,8 +283,10 @@
       </div>
 
       <div class="form-sec" data-i18n="equip.secFee">收费标准</div>
-      <div class="field"><label data-i18n="equip.feeInternal">校内收费</label><input id="eqFeeInternal" placeholder="自主上机 200 元/小时，非自主 250 元/小时" data-i18n-ph="equip.feeInternalPh" /></div>
-      <div class="field"><label data-i18n="equip.feeExternal">校外收费</label><input id="eqFeeExternal" placeholder="自主上机 400 元/小时，非自主 500 元/小时" data-i18n-ph="equip.feeExternalPh" /></div>
+      <div class="grid2">
+        <div class="field"><label data-i18n="equip.feeInternal">校内收费</label><input id="eqFeeInternal" placeholder="自主上机 200 元/小时，非自主 250 元/小时" data-i18n-ph="equip.feeInternalPh" /></div>
+        <div class="field"><label data-i18n="equip.feeExternal">校外收费</label><input id="eqFeeExternal" placeholder="自主上机 400 元/小时，非自主 500 元/小时" data-i18n-ph="equip.feeExternalPh" /></div>
+      </div>
       <div class="field"><label data-i18n="equip.feeNote">收费备注</label><input id="eqFeeNote" placeholder="如：试运行期间不收费" data-i18n-ph="equip.feeNotePh" /></div>
 
       <div class="form-sec" data-i18n="equip.secTech">技术资料</div>
@@ -290,13 +298,15 @@
 
       <div class="form-sec" data-i18n="equip.secMedia">展示图片</div>
       <div class="field"><label data-i18n="equip.contact">联系方式</label><input id="eqContact" placeholder="负责人电话 / 邮箱 / 办公室" data-i18n-ph="equip.contactPh" /></div>
-      <div class="field"><label data-i18n="equip.image">设备图示</label>
-        <input type="file" id="eqImageFile" accept="image/*" onchange="pickEqImage(event, 'image')" />
-        <div class="thumb-row" id="eqImagePreview"></div>
-      </div>
-      <div class="field"><label data-i18n="equip.screen">平台界面截图</label>
-        <input type="file" id="eqScreenFile" accept="image/*" onchange="pickEqImage(event, 'screen')" />
-        <div class="thumb-row" id="eqScreenPreview"></div>
+      <div class="grid2">
+        <div class="field"><label data-i18n="equip.image">设备图示</label>
+          <input type="file" id="eqImageFile" accept="image/*" onchange="pickEqImage(event, 'image')" />
+          <div class="thumb-row" id="eqImagePreview"></div>
+        </div>
+        <div class="field"><label data-i18n="equip.screen">平台界面截图</label>
+          <input type="file" id="eqScreenFile" accept="image/*" onchange="pickEqImage(event, 'screen')" />
+          <div class="thumb-row" id="eqScreenPreview"></div>
+        </div>
       </div>
       <div class="msg" id="eqMsg"></div>
       <div class="acts">
@@ -363,10 +373,10 @@
 
   </div><!-- /adminDash -->
 
-  <script src="/js/i18n.js?v=20261204k"></script>
-  <script src="/js/common.js?v=20261204k"></script>
-  <script src="/js/timetable.js?v=20261204k"></script>
-  <script src="/js/admin.js?v=20261204k"></script>
+  <script src="/js/i18n.js?v=20261205h"></script>
+  <script src="/js/common.js?v=20261205h"></script>
+  <script src="/js/timetable.js?v=20261205h"></script>
+  <script src="/js/admin.js?v=20261205h"></script>
 </body>
 </html>
 

@@ -704,10 +704,9 @@ def equipment_schedule_api(eid: int, start: str = "", end: str = "",
         mine = (not is_admin) and is_self_booking(user, item)
         if not is_admin:
             item["user_name"] = mask_name(item.get("user_name"))
-            item.pop("username", None)
-            item.pop("student_id", None)
-            item.pop("department", None)
-            item.pop("phone", None)
+            for k in ("username", "student_id", "department", "phone", "email",
+                      "org_name", "org_type", "supervisor"):
+                item.pop(k, None)
             item["purpose"] = ""
             item["user_id"] = None
         item["mine"] = mine
@@ -729,12 +728,18 @@ def equipment_detail(eid: int, user: dict = Depends(get_current_user)):
     is_admin = user.get("role") == "admin"
     schedule = db.equipment_schedule(eid)
     history = db.equipment_usage_history(eid)
-    if not is_admin:  # 用户端不暴露他人身份，姓名脱敏、用途清空
+    if not is_admin:  # 用户端不暴露他人身份：姓名脱敏，账号/学号/院系/电话/邮箱/用途全部清空
         for r in schedule:
             r["user_name"] = mask_name(r.get("user_name"))
+            for k in ("username", "student_id", "department", "phone", "email",
+                      "org_name", "org_type", "supervisor", "user_id"):
+                r.pop(k, None)
             r["purpose"] = ""
         for r in history:
             r["user_name"] = mask_name(r.get("user_name"))
+            for k in ("username", "student_id", "department", "phone", "email",
+                      "org_name", "org_type", "supervisor", "user_id"):
+                r.pop(k, None)
             r["purpose"] = ""
     eq["schedule"] = schedule
     eq["usage_history"] = history
@@ -883,7 +888,7 @@ def create_reservation(body: ReservationIn, user: dict = Depends(get_current_use
     if conflict:
         raise HTTPException(
             status_code=409,
-            detail=f"时间冲突：{conflict['real_name']} 已预约 {conflict['start_time']} ~ {conflict['end_time']}",
+            detail=f"时间冲突：{mask_name(conflict.get('real_name'))} 已预约 {conflict['start_time']} ~ {conflict['end_time']}",
         )
     mine = db.check_user_conflict(user["id"], body.start_time, body.end_time)
     if mine:
@@ -903,7 +908,7 @@ def create_reservation(body: ReservationIn, user: dict = Depends(get_current_use
         if e.kind == "equipment":
             raise HTTPException(
                 status_code=409,
-                detail=f"时间冲突：{row.get('real_name', '')} 已预约 {row['start_time']} ~ {row['end_time']}",
+                detail=f"时间冲突：{mask_name(row.get('real_name', ''))} 已预约 {row['start_time']} ~ {row['end_time']}",
             )
         raise HTTPException(
             status_code=409,

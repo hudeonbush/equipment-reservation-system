@@ -154,7 +154,8 @@ async function loadStats(refreshBoard) {
   document.getElementById("stEquip").textContent = s.total_equipment;
   document.getElementById("stUsers").textContent = s.total_users;
   document.getElementById("stRes").textContent = s.total_reservations;
-  document.getElementById("stPending").textContent = s.by_status.pending || 0;
+  document.getElementById("stPending").textContent =
+    (s.by_status.pending || 0) + (s.by_status.cancel_requested || 0);
   document.getElementById("stPendingUsers").textContent = s.pending_users || 0;
   // 待处理报修角标
   const badge = document.getElementById("repairBadge");
@@ -349,7 +350,7 @@ async function loadReservations() {
   const status = document.getElementById("resStatus").value;
   const list = await api(`/api/reservations?kw=${encodeURIComponent(kw)}&status=${status}`);
   const body = document.getElementById("resBody");
-  if (!list.length) { body.innerHTML = `<tr><td colspan="9" class="empty">${t("empty.reservations")}</td></tr>`; return; }
+  if (!list.length) { body.innerHTML = `<tr><td colspan="8" class="empty">${t("empty.reservations")}</td></tr>`; return; }
   body.innerHTML = list.map((r) => {
     let acts = "-";
     if (r.status === "pending") {
@@ -371,8 +372,7 @@ async function loadReservations() {
       <td>${esc(tData('name', r.equipment_name))}</td>
       <td>${esc(r.user_name)}</td>
       <td>${userTypeTag(r.user_type)}</td>
-      <td>${esc(r.start_time)}</td>
-      <td>${esc(r.end_time)}</td>
+      <td class="rtime"><span>${esc(r.start_time)}</span><span>${esc(r.end_time)}</span></td>
       <td>${esc(r.purpose)}</td>
       <td>${resTag(r.status)}</td>
       <td>${acts}</td>
