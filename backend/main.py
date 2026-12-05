@@ -360,8 +360,8 @@ def _answer_hash(ans: str) -> str:
 
 
 # 同一 IP 允许注册的账号上限（默认 1，即一个网络只能注册一个账号）
-# 校园网多人共用一个出口 IP 时会被误伤，可用环境变量 ERS_IP_REG_LIMIT 调大
-IP_REG_LIMIT = int(os.environ.get("ERS_IP_REG_LIMIT", "1"))
+# 校园网/实验室常共用一个出口 IP，默认放宽到 30，避免第二个同学注册就被拒
+IP_REG_LIMIT = int(os.environ.get("ERS_IP_REG_LIMIT", "30"))
 
 
 @app.post("/api/register")

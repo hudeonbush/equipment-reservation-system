@@ -58,10 +58,35 @@ def wait_port(port: int, timeout: float = 45.0) -> bool:
     return False
 
 
-def prepare_env() -> tuple[str, str, int]:
+def _app_dir() -> str:
+    """程序所在目录：打包后是 exe 同级目录，源码运行时是 desktop 的上级。"""
+    if getattr(sys, "frozen", False):
+        return os.path.dirname(os.path.abspath(sys.executable))
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def load_config() -> dict:
+    """读取 config.json，支持三种用法：
+    - 不配置：本机单机模式（数据在本机）
+    - {"host": "0.0.0.0", "port": 8000}：本机做共享主机，局域网内其他人连它
+    - {"server_url": "http://192.168.1.10:8000"} 或云端地址：客户端模式，直接连主机
+    """
+    path = os.path.join(_app_dir(), "config.json")
+    if not os.path.exists(path):
+        return {}
+    try:
+        import json
+        with open(path, "r", encoding="utf-8-sig") as fh:
+            cfg = json.load(fh)
+        return cfg if isinstance(cfg, dict) else {}
+    except Exception:
+        return {}
+
+
+def prepare_env(cfg: dict) -> tuple[str, str, int, str]:
     res = resource_dir()
     backend = os.path.join(res, "backend")
-    data_dir = os.path.join(os.environ.get("APPDATA") or res, DATA_DIR_NAME)
+    data_dir = cfg.get("data_dir") or os.path.join(os.environ.get("APPDATA") or res, DATA_DIR_NAME)
     os.makedirs(data_dir, exist_ok=True)
 
     os.environ.pop("DATABASE_URL", None)
@@ -71,23 +96,37 @@ def prepare_env() -> tuple[str, str, int]:
     else:
         os.environ["ADMIN_PASSWORD"] = DEFAULT_ADMIN_PASSWORD
 
-    port = pick_port()
-    return backend, data_dir, port
+    host = str(cfg.get("host") or "127.0.0.1")
+    port = int(cfg.get("port") or 0) or pick_port()
+    return backend, data_dir, port, host
 
 
 def main() -> None:
-    backend, data_dir, port = prepare_env()
+    cfg = load_config()
+    server_url = str(cfg.get("server_url") or "").strip().rstrip("/")
+
+    # 客户端模式：不起本地库，窗口直接连共享主机/云端，所有人共用一套数据
+    if server_url:
+        import webview
+        window = webview.create_window(
+            APP_NAME, url=server_url,
+            width=WINDOW_SIZE[0], height=WINDOW_SIZE[1],
+            min_size=MIN_SIZE, background_color="#F4F7FC",
+        )
+        webview.start()
+        return
+
+    backend, data_dir, port, host = prepare_env(cfg)
+    import webview  # 必须在 chdir 之前导入，否则 pywebview 解析相对路径会失败
     sys.path.insert(0, backend)
     os.chdir(backend)
 
     import uvicorn
     from main import app
 
-    config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
+    config = uvicorn.Config(app, host=host, port=port, log_level="warning")
     server = uvicorn.Server(config)
     threading.Thread(target=server.run, daemon=True).start()
-
-    import webview
 
     window = webview.create_window(
         APP_NAME,
@@ -99,6 +138,7 @@ def main() -> None:
     )
 
     url = f"http://127.0.0.1:{port}/"
+
 
     def repaint(*_args) -> None:
         """WebView2 在最小化恢复后偶发白屏，用一次尺寸抖动强制重绘。"""
