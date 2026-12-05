@@ -119,7 +119,7 @@ function showTTDetail(r) {
     [t("col.username") || "账号", r.username],
     [t("col.studentId") || "学号/工号", r.student_id],
     [t("col.department") || "院系/部门", r.department],
-    [t("col.phone") || "联系电话", r.phone],
+    [t("col.email") || "邮箱", r.email],
     [t("col.type"), r.user_type === "internal" ? t("user_type.internal") : t("user_type.external")],
     [t("col.equipment"), document.getElementById("ttEquip").selectedOptions[0].textContent],
     [t("col.start"), r.start_time],

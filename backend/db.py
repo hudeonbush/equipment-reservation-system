@@ -724,7 +724,7 @@ def equipment_schedule(eid: int, days: int = 7, start: str = "", end: str = "") 
             reservations.c.status, reservations.c.purpose, reservations.c.user_id,
             users.c.real_name.label("user_name"), users.c.user_type.label("user_type"),
             users.c.username.label("username"), users.c.student_id, users.c.department,
-            users.c.phone,
+            users.c.phone, users.c.email,
         )
         .select_from(reservations.join(users, users.c.id == reservations.c.user_id))
         .where(and_(*conds))
