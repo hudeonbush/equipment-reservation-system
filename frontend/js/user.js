@@ -16,22 +16,117 @@ if (user) {
 function switchPanel(p) {
   document.querySelectorAll(".tabs .tab").forEach((t) => t.classList.toggle("active", t.dataset.p === p));
   document.querySelectorAll(".panel").forEach((el) => el.classList.toggle("active", el.id === "p-" + p));
+  if (p === "home") loadHome();
   if (p === "mine") loadMine();
   if (p === "favorites") loadFavorites();
   if (p === "repairs") loadMyRepairs();
 }
 
-// 通知公告
+// 通知公告：顶部只展示最新一条，完整列表进入首页通知区
+let announceCache = [];
 async function loadAnnouncements() {
   try {
     const r = await api("/api/announcements");
     const list = (r.list || []).filter((a) => a.active);
+    announceCache = list;
     const box = document.getElementById("announceBox");
     if (!list.length) { box.style.display = "none"; return; }
-    box.innerHTML = list.map((a) =>
-      `<div class="announce-item"><b>📢 ${esc(a.title)}</b><span>${esc(a.content || "")}</span></div>`).join("");
+    const a = list[0];
+    box.innerHTML = `<div class="announce-item compact"><b>📢 ${esc(a.title)}</b><span>${esc((a.content || "").slice(0, 120))}${(a.content || "").length > 120 ? "…" : ""}</span><button class="link-btn" onclick="openAnnounce(${a.id})">${t("home.view")}</button></div>`;
     box.style.display = "block";
   } catch (e) { /* 无公告不展示 */ }
+}
+
+function openAnnounce(id) {
+  const a = announceCache.find((x) => x.id === id);
+  if (!a) return;
+  document.getElementById("announceTitle").textContent = a.title || "";
+  document.getElementById("announceTime").textContent = a.created_at || a.published_at || "";
+  document.getElementById("announceContent").innerHTML = esc(a.content || "").replace(/\n/g, "<br>");
+  document.getElementById("announceModal").classList.add("show");
+}
+function closeAnnounceModal() { document.getElementById("announceModal").classList.remove("show"); }
+
+// 首页：平台概览、平台矩阵、分类、实时动态与近 7 天排行
+let rankMode = "book";
+let homeData = null;
+
+async function loadHome() {
+  try {
+    const d = await api("/api/home");
+    homeData = d;
+    const st = d.stats || {};
+    const stats = [
+      ["home.statEquip", st.total_equipment || 0],
+      ["home.statAvailable", st.available || 0],
+      ["home.statBook7", st.week_reservations || 0],
+      ["home.statUsers", st.total_users || 0],
+    ];
+    document.getElementById("homeStats").innerHTML = stats.map(([k, v]) =>
+      `<div class="home-stat"><span class="home-stat-n">${v}</span><span class="home-stat-l">${t(k)}</span></div>`).join("");
+
+    // 通知公告
+    const notices = d.notices || [];
+    document.getElementById("homeNotices").innerHTML = notices.length
+      ? notices.slice(0, 4).map((a) => `<button class="home-notice-row" onclick="openAnnounce(${a.id})"><b>${esc(a.title)}</b><span>${esc((a.content || "").slice(0, 54))}${(a.content || "").length > 54 ? "…" : ""}</span><small>${esc(a.created_at || a.published_at || "")}</small></button>`).join("")
+      : `<div class="empty compact">${t("home.noticeEmpty")}</div>`;
+
+    // 实时动态
+    const live = d.live || [];
+    document.getElementById("homeLive").innerHTML = live.length
+      ? live.slice(0, 6).map((r) => `<div class="home-live-row"><div><b>${esc(tData("name", r.equipment_name))}</b><span>${esc(t("home.liveBy", { name: r.user_name || "预约用户" }))}</span></div><small>${esc(r.start_time)} ~ ${esc(r.end_time)}</small></div>`).join("")
+      : `<div class="empty compact">${t("home.liveEmpty")}</div>`;
+
+    renderHomeRank();
+    renderHomeUnits(d.units || []);
+    renderHomeCats(d.categories || []);
+  } catch (e) { /* 首页失败不回滚其它面板 */ }
+}
+
+function setRankMode(m) {
+  rankMode = m;
+  document.querySelectorAll(".seg-mini button").forEach((b) => b.classList.toggle("on", b.dataset.rank === m));
+  renderHomeRank();
+}
+
+function renderHomeRank() {
+  if (!homeData) return;
+  const list = (rankMode === "fav" ? homeData.top_favorites : homeData.top_booking) || [];
+  document.getElementById("homeRank").innerHTML = list.length
+    ? list.slice(0, 5).map((r, i) => `<button class="home-rank-row" onclick="openEquipDetail(${r.equipment_id})"><span class="rank-no">${i + 1}</span><span class="rank-name"><b>${esc(tData("name", r.name))}</b><small>${esc(tCat(r.category) || "")}</small></span><span class="rank-count">${rankMode === "fav" ? t("home.favCount", { n: r.count }) : t("home.bookCount", { n: r.count })}</span></button>`).join("")
+    : `<div class="empty compact">${t("home.rankEmpty")}</div>`;
+}
+
+function renderHomeUnits(units) {
+  const sel = document.getElementById("bUnit");
+  if (sel) {
+    const cur = sel.value;
+    sel.innerHTML = `<option value="">${t("filter.allUnit")}</option>` +
+      units.map((u) => `<option value="${esc(u.name)}">${esc(tData("unit", u.name) || u.name)}（${u.count}）</option>`).join("");
+    sel.value = cur;
+  }
+  document.getElementById("homeUnits").innerHTML = units.length
+    ? units.slice(0, 8).map((u) => `<button class="home-unit" data-unit="${esc(u.name)}" onclick="filterByUnit(this.dataset.unit)"><b>${esc(tData("unit", u.name) || u.name)}</b><span>${t("home.unitCount", { n: u.count })}</span></button>`).join("")
+    : `<div class="empty compact">${t("common.none")}</div>`;
+}
+
+function renderHomeCats(cats) {
+  document.getElementById("homeCats").innerHTML = cats.length
+    ? cats.slice(0, 10).map((c) => `<button class="home-cat" data-cat="${esc(c.name)}" onclick="filterByCat(this.dataset.cat)"><b>${esc(tCat(c.name))}</b><span>${c.count}</span></button>`).join("")
+    : `<div class="empty compact">${t("common.none")}</div>`;
+}
+
+function filterByUnit(unit) {
+  const sel = document.getElementById("bUnit");
+  if (sel) sel.value = unit;
+  switchPanel("browse");
+  loadEquip();
+}
+function filterByCat(cat) {
+  const sel = document.getElementById("bCat");
+  if (sel) sel.value = cat;
+  switchPanel("browse");
+  loadEquip();
 }
 
 // 设备分类筛选
@@ -173,7 +268,7 @@ async function openEquipDetail(id) {
   document.getElementById("detailCat").textContent = tCat(d.category) || t("common.other");
   document.getElementById("detailStatus").innerHTML = equipTag(d.status);
   document.getElementById("detailSub").textContent = [d.model, tData("loc", d.location)].filter(Boolean).join(" · ");
-  document.getElementById("detailLead").textContent = (d.features || tData("desc", d.description) || "").split(/\n/)[0];
+  document.getElementById("detailLead").textContent = (tData("desc", d.description) || d.features || "").split(/\n/)[0];
 
   // 海报区：设备图 + 平台截图
   const gal = document.getElementById("detailGallery");
@@ -341,7 +436,8 @@ async function loadEquip() {
   const kw = document.getElementById("bKw").value.trim();
   const status = document.getElementById("bStatus").value;
   const category = document.getElementById("bCat").value;
-  const list = await api(`/api/equipment?kw=${encodeURIComponent(kw)}&status=${status}&category=${encodeURIComponent(category)}`);
+  const unit = document.getElementById("bUnit").value;
+  const list = await api(`/api/equipment?kw=${encodeURIComponent(kw)}&status=${status}&category=${encodeURIComponent(category)}&unit=${encodeURIComponent(unit)}`);
   const cnt = document.getElementById("equipCount");
   if (cnt) cnt.textContent = t("search.count", { n: list.length });
   document.querySelectorAll("#quickCats .chip").forEach((c) => c.classList.toggle("on", c.dataset.cat === category));
@@ -433,6 +529,7 @@ async function submitRes() {
     alert(r.message);
     switchPanel("mine");
     loadEquip();
+    loadHome();
   } catch (err) {
     msg.className = "msg err"; msg.textContent = err.message;
   }
@@ -561,6 +658,7 @@ function refreshAfterLang() {
   renderWho();
   loadAnnouncements();
   loadCats();
+  loadHome();
   loadEquip();
   loadFavorites();
   loadMine();
@@ -568,7 +666,8 @@ function refreshAfterLang() {
 }
 window.addEventListener("ers:langchange", refreshAfterLang);
 
-// 启动：公告 + 分类 + 收藏状态 + 设备列表
+// 启动：首页 + 公告 + 分类 + 收藏状态 + 设备列表
+loadHome();
 loadAnnouncements();
 loadCats();
 loadFavIds().then(() => loadEquip());

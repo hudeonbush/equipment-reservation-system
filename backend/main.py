@@ -27,7 +27,7 @@ import mailer
 
 db.init_db()
 
-app = FastAPI(title="实验设备预约系统", version="2.0.0")
+app = FastAPI(title="实验设备预约系统", version="2.4.0")
 
 @app.middleware("http")
 async def no_cache_html(request: Request, call_next):
@@ -662,8 +662,9 @@ def remove_favorite(eid: int, user: dict = Depends(get_current_user)):
 
 # ----------------------------- 设备接口（目录在 admin 库） -----------------------------
 @app.get("/api/equipment")
-def list_equipment(kw: str = "", status: str = "", category: str = "", user: dict = Depends(get_current_user)):
-    return db.list_equipment(kw, status, category)
+def list_equipment(kw: str = "", status: str = "", category: str = "", unit: str = "",
+                   user: dict = Depends(get_current_user)):
+    return db.list_equipment(kw, status, category, unit)
 
 
 @app.get("/api/equipment-categories")
@@ -683,6 +684,20 @@ def mask_name(name: str) -> str:
 
 def is_self_booking(user: dict, row: dict) -> bool:
     return bool(row.get("user_id")) and row.get("user_id") == user.get("id")
+
+
+@app.get("/api/home")
+def home(user: dict = Depends(get_current_user)):
+    """预约人门户首页：平台概览、平台矩阵、分类、实时动态和近 7 天排行。"""
+    data = db.home_snapshot()
+    data["notices"] = db.list_announcements(active_only=True)
+    # 实时动态只展示脱敏姓名，绝不返回账号、学号、联系方式与用途
+    for r in data.get("live", []):
+        r["user_name"] = mask_name(r.get("user_name"))
+        for k in ("username", "student_id", "department", "phone", "email",
+                  "org_name", "org_type", "supervisor", "user_id", "purpose"):
+            r.pop(k, None)
+    return data
 
 
 @app.get("/api/equipment/{eid}/schedule")
@@ -1175,3 +1190,4 @@ if __name__ == "__main__":
     # 端口优先读环境变量 PORT（云平台/发布服务注入），本地默认 8000
     port = int(os.environ.get("PORT", "8000"))
     uvicorn.run(app, host="0.0.0.0", port=port, reload=False)
+

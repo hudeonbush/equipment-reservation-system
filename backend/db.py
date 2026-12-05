@@ -654,7 +654,7 @@ _EQUIP_PUBLIC_COLS = [
 ]
 
 
-def list_equipment(kw: str = "", status: str = "", category: str = "") -> list:
+def list_equipment(kw: str = "", status: str = "", category: str = "", unit: str = "") -> list:
     stmt = select(*_EQUIP_PUBLIC_COLS)
     if kw:
         like = f"%{kw}%"
@@ -669,6 +669,8 @@ def list_equipment(kw: str = "", status: str = "", category: str = "") -> list:
         stmt = stmt.where(equipment.c.status == status)
     if category:
         stmt = stmt.where(equipment.c.category == category)
+    if unit:
+        stmt = stmt.where(equipment.c.belong_unit == unit)
     stmt = stmt.order_by(equipment.c.id.desc())
     with admin_engine.connect() as c:
         return [dict(r) for r in c.execute(stmt).mappings().all()]
@@ -1010,6 +1012,101 @@ def top_equipment() -> list:
         return [dict(r) for r in c.execute(stmt).mappings().all()]
 
 
+def home_snapshot() -> dict:
+    """预约人首页聚合数据：平台统计、分类/平台矩阵、实时动态与近 7 天排行。"""
+    now = datetime.now()
+    cutoff = (now - timedelta(days=7)).strftime("%Y-%m-%d %H:%M:%S")
+    now_s = now.strftime("%Y-%m-%d %H:%M:%S")
+
+    with admin_engine.connect() as c:
+        eq_rows = c.execute(
+            select(equipment.c.id, equipment.c.name, equipment.c.category,
+                   equipment.c.belong_unit, equipment.c.status)
+        ).mappings().all()
+    eq_map = {r["id"]: dict(r) for r in eq_rows}
+
+    # 仪器分类 / 所属平台矩阵（按数量降序）
+    cat_counts, unit_counts = {}, {}
+    for r in eq_rows:
+        cat = (r["category"] or "其他").strip() or "其他"
+        unit = (r["belong_unit"] or "").strip()
+        cat_counts[cat] = cat_counts.get(cat, 0) + 1
+        if unit:
+            unit_counts[unit] = unit_counts.get(unit, 0) + 1
+    categories = [{"name": k, "count": v} for k, v in
+                  sorted(cat_counts.items(), key=lambda x: (-x[1], x[0]))]
+    units = [{"name": k, "count": v} for k, v in
+             sorted(unit_counts.items(), key=lambda x: (-x[1], x[0]))]
+
+    with app_engine.connect() as c:
+        total_users = c.execute(select(func.count()).select_from(users)).scalar() or 0
+        total_res = c.execute(select(func.count()).select_from(reservations)).scalar() or 0
+        week_res = c.execute(
+            select(func.count()).select_from(reservations)
+            .where(reservations.c.created_at >= cutoff)
+            .where(reservations.c.status.notin_(["cancelled", "rejected"]))
+        ).scalar() or 0
+
+        # 实时预约动态：只取未来已通过的预约，姓名在 API 层脱敏
+        live_rows = c.execute(
+            select(
+                reservations.c.equipment_id, reservations.c.equipment_name,
+                reservations.c.start_time, reservations.c.end_time,
+                reservations.c.status, users.c.real_name.label("user_name"),
+            )
+            .select_from(reservations.join(users, users.c.id == reservations.c.user_id))
+            .where(reservations.c.status.in_(["approved", "in_use"]))
+            .where(reservations.c.end_time >= now_s)
+            .order_by(reservations.c.start_time.asc()).limit(8)
+        ).mappings().all()
+        live = [dict(r) for r in live_rows]
+
+        # 近 7 天预约排行
+        book_rows = c.execute(
+            select(reservations.c.equipment_id, reservations.c.equipment_name,
+                   func.count().label("count"))
+            .where(reservations.c.created_at >= cutoff)
+            .where(reservations.c.status.notin_(["cancelled", "rejected"]))
+            .group_by(reservations.c.equipment_id, reservations.c.equipment_name)
+            .order_by(func.count().desc()).limit(5)
+        ).mappings().all()
+        top_booking = []
+        for r in book_rows:
+            item = dict(r)
+            eq = eq_map.get(item.get("equipment_id")) or {}
+            item["name"] = eq.get("name") or item.get("equipment_name") or ""
+            item["category"] = eq.get("category") or ""
+            top_booking.append(item)
+
+        # 收藏排行
+        fav_rows = c.execute(
+            select(favorites.c.equipment_id, func.count().label("count"))
+            .group_by(favorites.c.equipment_id)
+            .order_by(func.count().desc()).limit(5)
+        ).mappings().all()
+        top_fav = []
+        for r in fav_rows:
+            eq = eq_map.get(r["equipment_id"]) or {}
+            if eq:
+                top_fav.append({"equipment_id": r["equipment_id"], "name": eq.get("name"),
+                                "category": eq.get("category"), "count": r["count"]})
+
+    return {
+        "stats": {
+            "total_equipment": len(eq_rows),
+            "available": sum(1 for r in eq_rows if r["status"] == "available"),
+            "week_reservations": week_res,
+            "total_users": total_users,
+            "total_reservations": total_res,
+        },
+        "categories": categories,
+        "units": units,
+        "live": live,
+        "top_booking": top_booking,
+        "top_favorites": top_fav,
+    }
+
+
 def recent_reservations() -> list:
     stmt = (
         select(
@@ -1271,6 +1368,16 @@ def _seed() -> None:
                     name=name, model=model, location=loc, status=st,
                     manager=mgr, description=desc, category=cat, created_at=now_str(),
                 ))
+
+    # 首次初始化时写入一条平台公告，避免首页通知区空白
+    with admin_engine.connect() as c:
+        has_ann = c.execute(select(announcements.c.id).limit(1)).first()
+    if not has_ann:
+        create_announcement(
+            "平台试运行与周末预约开放",
+            "平台已开放仪器在线预约。周六、周日及节假日均可预约，请按设备排期选择空余时段。\n\n"
+            "开始前 30 分钟以上可自助取消；不足 30 分钟需提交取消申请，由管理员审批。",
+        )
 
 
 

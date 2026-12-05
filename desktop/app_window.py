@@ -10,7 +10,7 @@ import threading
 import time
 
 APP_NAME = "实验设备预约系统"
-APP_VERSION = "2.3.0"
+APP_VERSION = "2.4.0"
 DATA_DIR_NAME = "设备预约系统"
 DEFAULT_ADMIN_PASSWORD = "Rs2026Ers@Ab1"
 WINDOW_SIZE = (1360, 900)
@@ -146,7 +146,7 @@ def main() -> None:
         background_color="#F4F7FC",
     )
 
-    url = f"http://127.0.0.1:{port}/?v=20261205h"
+    url = f"http://127.0.0.1:{port}/?v=20261205j"
 
 
     def repaint(*_args) -> None:
@@ -200,3 +200,5 @@ if __name__ == "__main__":
             fh.write("=" * 60 + "\n")
             traceback.print_exc(file=fh)
         raise
+
+

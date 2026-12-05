@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title data-i18n="title.user">预约人门户 · 实验设备预约系统</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-  <link rel="stylesheet" href="/css/style.css?v=20261205h" />
-  <link rel="stylesheet" href="/css/timetable.css?v=20261205h" />
+  <link rel="stylesheet" href="/css/style.css?v=20261205j" />
+  <link rel="stylesheet" href="/css/timetable.css?v=20261205j" />
 </head>
 <body>
   <div class="topbar">
@@ -28,14 +28,83 @@
     <div id="announceBox" class="announce-box" style="display:none"></div>
 
     <div class="tabs">
-      <div class="tab active" data-p="browse" onclick="switchPanel('browse')" data-i18n="user.tabBrowse">设备查询</div>
+      <div class="tab active" data-p="home" onclick="switchPanel('home')" data-i18n="user.tabHome">首页</div>
+      <div class="tab" data-p="browse" onclick="switchPanel('browse')" data-i18n="user.tabBrowse">设备查询</div>
       <div class="tab" data-p="favorites" onclick="switchPanel('favorites')" data-i18n="user.tabFavorites">我的收藏</div>
       <div class="tab" data-p="mine" onclick="switchPanel('mine')" data-i18n="user.tabMine">我的预约</div>
       <div class="tab" data-p="repairs" onclick="switchPanel('repairs')" data-i18n="user.tabRepairs">我的报修</div>
+      <div class="tab" data-p="help" onclick="switchPanel('help')" data-i18n="user.tabHelp">使用指南</div>
+    </div>
+
+    <!-- 首页 / 平台概览 -->
+    <div class="panel active" id="p-home">
+      <section class="home-hero">
+        <div class="home-hero-copy">
+          <span class="home-kicker" data-i18n="home.kicker">大型仪器共享平台</span>
+          <h1 data-i18n="home.title">让每一台仪器都被看见、被预约</h1>
+          <p data-i18n="home.lead">面向校内外用户的一站式仪器查询、预约审批与使用管理。按平台、分类或参数快速定位设备，在线查看排期并提交预约。</p>
+          <div class="home-hero-actions">
+            <button class="btn primary lg" onclick="switchPanel('browse')" data-i18n="home.findEquip">查找仪器</button>
+            <button class="btn ghost lg" onclick="switchPanel('mine')" data-i18n="home.myBookings">我的预约</button>
+          </div>
+        </div>
+        <div class="home-stats" id="homeStats"></div>
+      </section>
+
+      <section class="home-flow" id="homeFlow">
+        <div class="home-flow-item"><span class="home-flow-n">01</span><b data-i18n="home.flow1">注册登录</b><small data-i18n="home.flow1d">校内即开即用，校外审核激活</small></div>
+        <div class="home-flow-item"><span class="home-flow-n">02</span><b data-i18n="home.flow2">查找仪器</b><small data-i18n="home.flow2d">按平台、分类、型号或参数搜索</small></div>
+        <div class="home-flow-item"><span class="home-flow-n">03</span><b data-i18n="home.flow3">提交预约</b><small data-i18n="home.flow3d">查看排期，选择未被占用时段</small></div>
+        <div class="home-flow-item"><span class="home-flow-n">04</span><b data-i18n="home.flow4">审批使用</b><small data-i18n="home.flow4d">管理员审批后签到上机</small></div>
+      </section>
+
+      <div class="home-two">
+        <section class="home-card home-notice-card">
+          <div class="home-card-head"><h3 data-i18n="home.noticeTitle">通知公告</h3></div>
+          <div id="homeNotices" class="home-notice-list"></div>
+        </section>
+        <section class="home-card home-live-card">
+          <div class="home-card-head"><h3 data-i18n="home.liveTitle">实时预约动态</h3><span class="live-dot" data-i18n="home.liveBadge">实时</span></div>
+          <div id="homeLive" class="home-live-list"></div>
+        </section>
+      </div>
+
+      <div class="home-two">
+        <section class="home-card">
+          <div class="home-card-head">
+            <h3 data-i18n="home.rankTitle">近 7 天热门仪器</h3>
+            <div class="seg-mini">
+              <button class="on" data-rank="book" onclick="setRankMode('book')" data-i18n="home.rankBook">预约榜</button>
+              <button data-rank="fav" onclick="setRankMode('fav')" data-i18n="home.rankFav">收藏榜</button>
+            </div>
+          </div>
+          <div id="homeRank" class="home-rank-list"></div>
+        </section>
+        <section class="home-card">
+          <div class="home-card-head"><h3 data-i18n="home.serviceTitle">服务入口</h3></div>
+          <div class="home-service-grid">
+            <button class="home-service" onclick="switchPanel('browse')"><span class="home-svc-ico">⌕</span><b data-i18n="home.serviceBrowse">仪器目录</b><small data-i18n="home.serviceBrowseD">名称 / 型号 / 参数搜索</small></button>
+            <button class="home-service" onclick="switchPanel('mine')"><span class="home-svc-ico">▤</span><b data-i18n="home.serviceMine">我的预约</b><small data-i18n="home.serviceMineD">进度、签到与取消</small></button>
+            <button class="home-service" onclick="switchPanel('repairs')"><span class="home-svc-ico">⚒</span><b data-i18n="home.serviceRepair">设备报修</b><small data-i18n="home.serviceRepairD">故障上报与处理进度</small></button>
+            <button class="home-service" onclick="switchPanel('help')"><span class="home-svc-ico">?</span><b data-i18n="home.serviceHelp">使用指南</b><small data-i18n="home.serviceHelpD">流程、规则与常见问题</small></button>
+          </div>
+        </section>
+      </div>
+
+      <div class="home-two">
+        <section class="home-card">
+          <div class="home-card-head"><h3 data-i18n="home.unitsTitle">平台矩阵</h3><span class="mini-hint" data-i18n="home.unitsHint">按所属平台筛选</span></div>
+          <div id="homeUnits" class="home-unit-grid"></div>
+        </section>
+        <section class="home-card">
+          <div class="home-card-head"><h3 data-i18n="home.catsTitle">仪器分类</h3><span class="mini-hint" data-i18n="home.catsHint">点击进入目录</span></div>
+          <div id="homeCats" class="home-cat-grid"></div>
+        </section>
+      </div>
     </div>
 
     <!-- 设备查询 -->
-    <div class="panel active" id="p-browse">
+    <div class="panel" id="p-browse">
       <div class="toolbar">
         <div class="search-wrap">
           <span class="search-ico">⌕</span>
@@ -43,6 +112,9 @@
         </div>
         <select id="bCat" onchange="loadEquip()">
           <option value="" data-i18n="filter.allCat">全部分类</option>
+        </select>
+        <select id="bUnit" onchange="loadEquip()">
+          <option value="" data-i18n="filter.allUnit">全部平台</option>
         </select>
         <select id="bStatus" onchange="loadEquip()">
           <option value="available" data-i18n="filter.availableOnly">仅看可用</option>
@@ -104,9 +176,62 @@
         <tbody id="repairBody"></tbody>
       </table>
     </div>
-  </div>
 
-  <!-- 预约弹窗 -->
+    <!-- 使用指南 -->
+    <div class="panel" id="p-help">
+      <div class="help-head">
+        <div>
+          <div class="home-kicker" data-i18n="help.kicker">服务指南</div>
+          <h2 data-i18n="help.title">从注册到上机，一次看懂</h2>
+          <p class="sub" data-i18n="help.lead">预约前请确认账号状态、设备状态与使用资质；遇到冲突或临时取消，按下方规则处理。</p>
+        </div>
+        <button class="btn primary" onclick="switchPanel('browse')" data-i18n="home.findEquip">查找仪器</button>
+      </div>
+      <div class="help-grid">
+        <section class="help-card">
+          <h3 data-i18n="help.flowTitle">预约流程</h3>
+          <ol class="help-steps">
+            <li><b data-i18n="help.s1">注册与登录</b><span data-i18n="help.s1d">校内账号注册后可直接预约；校外账号需管理员审核激活。</span></li>
+            <li><b data-i18n="help.s2">选设备与时段</b><span data-i18n="help.s2d">在设备目录查看参数、收费与排期，选择未被占用的时段。</span></li>
+            <li><b data-i18n="help.s3">提交并等待审批</b><span data-i18n="help.s3d">提交用途说明，管理员审批通过后在“我的预约”查看编号。</span></li>
+            <li><b data-i18n="help.s4">签到与结束</b><span data-i18n="help.s4d">到点签到上机，使用结束后点击“结束使用”，形成使用记录。</span></li>
+          </ol>
+        </section>
+        <section class="help-card">
+          <h3 data-i18n="help.rulesTitle">预约规则</h3>
+          <div class="help-rule"><b data-i18n="help.r1">冲突拦截</b><span data-i18n="help.r1d">同一设备同一时段只能被一人预约；同一人同一时段也不能跨设备重复预约。</span></div>
+          <div class="help-rule"><b data-i18n="help.r2">取消时限</b><span data-i18n="help.r2d">开始前 30 分钟以上可自助取消；不足 30 分钟需提交取消申请，由管理员审批。</span></div>
+          <div class="help-rule"><b data-i18n="help.r3">隐私保护</b><span data-i18n="help.r3d">用户端排期仅显示脱敏姓名；管理员端才可见完整身份与用途。</span></div>
+          <div class="help-rule"><b data-i18n="help.r4">周末开放</b><span data-i18n="help.r4d">周六、周日和节假日均可预约，仍按设备排期与冲突规则执行。</span></div>
+        </section>
+        <section class="help-card">
+          <h3 data-i18n="help.faqTitle">常见问题</h3>
+          <details><summary data-i18n="help.q1">为什么注册后不能预约？</summary><p data-i18n="help.a1">校外用户需要管理员审核激活；账号被禁用或设备处于维护/停用状态时也不能预约。</p></details>
+          <details><summary data-i18n="help.q2">提示时段已被占用怎么办？</summary><p data-i18n="help.a2">排期图深色块为已占用。请换一个未被占用的时段，或选择同类仪器。</p></details>
+          <details><summary data-i18n="help.q3">预约开始前临时有事怎么办？</summary><p data-i18n="help.a3">提前 30 分钟以上可自助取消；不足 30 分钟提交取消申请，管理员同意后才会释放时段。</p></details>
+          <details><summary data-i18n="help.q4">设备坏了怎么报修？</summary><p data-i18n="help.a4">在设备详情点击“报修此设备”，填写故障现象。系统会把设备置为维护中并通知管理员处理。</p></details>
+        </section>
+        <section class="help-card help-contact">
+          <h3 data-i18n="help.contactTitle">需要帮助？</h3>
+          <p data-i18n="help.contactBody">设备参数、样品要求、培训考核与收费问题，请联系设备详情页中的负责人；账号与审批问题请联系平台管理员。</p>
+          <div class="help-contact-actions">
+            <button class="btn ghost" onclick="switchPanel('browse')" data-i18n="home.serviceBrowse">仪器目录</button>
+            <button class="btn ghost" onclick="switchPanel('repairs')" data-i18n="home.serviceRepair">设备报修</button>
+          </div>
+          <div class="help-tip" data-i18n="help.tip1">首次使用建议提前 10 分钟到场，携带证件与培训证明。</div>
+          <div class="help-tip" data-i18n="help.tip2">爽约或逾期未签到，可能影响后续预约优先级。</div>
+        </section>
+        <section class="help-card help-note">
+          <h3 data-i18n="help.notesTitle">上机前请确认</h3>
+          <div class="help-note-grid">
+            <div><b data-i18n="help.n1">资质与培训</b><span data-i18n="help.n1d">按设备要求完成培训或取得操作资格，首次使用建议由负责人带机。</span></div>
+            <div><b data-i18n="help.n2">样品与耗材</b><span data-i18n="help.n2d">提前确认样品形态、耗材规格和预约时长，避免占用后续时段。</span></div>
+            <div><b data-i18n="help.n3">安全与收尾</b><span data-i18n="help.n3d">遵守实验室安全规范，使用结束清理台面、关闭设备并点击“结束使用”。</span></div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
   <div class="modal-mask" id="resModal">
     <div class="modal wide">
       <h3><span data-i18n="res.modalTitle">预约：</span><span id="resEqName"></span></h3>
@@ -207,10 +332,22 @@
     </div>
   </div>
 
-  <script src="/js/i18n.js?v=20261205h"></script>
-  <script src="/js/common.js?v=20261205h"></script>
-  <script src="/js/timetable.js?v=20261205h"></script>
-  <script src="/js/user.js?v=20261205h"></script>
+  <!-- 公告详情弹窗 -->
+  <div class="modal-mask" id="announceModal">
+    <div class="modal">
+      <h3 id="announceTitle"></h3>
+      <div class="mini-hint" id="announceTime"></div>
+      <div class="doc-body" id="announceContent" style="margin-top:12px"></div>
+      <div class="acts"><button class="btn" onclick="closeAnnounceModal()" data-i18n="btn.close">关闭</button></div>
+    </div>
+  </div>
+
+  <script src="/js/i18n.js?v=20261205j"></script>
+  <script src="/js/common.js?v=20261205j"></script>
+  <script src="/js/timetable.js?v=20261205j"></script>
+  <script src="/js/user.js?v=20261205j"></script>
 </body>
 </html>
+
+
 
