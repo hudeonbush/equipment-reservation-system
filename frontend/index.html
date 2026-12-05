@@ -27,11 +27,6 @@
         <div class="seg-item" data-r="admin" onclick="pickLoginRole('admin')" data-i18n="auth.roleAdmin">管理员</div>
       </div>
 
-      <div class="auth-tabs">
-        <div class="at active" data-tab="login" onclick="switchTab('login')" data-i18n="auth.login">登录</div>
-        <div class="at" data-tab="register" onclick="switchTab('register')" data-i18n="auth.register">注册预约账号</div>
-      </div>
-
       <!-- 登录 -->
       <form class="auth-form active" id="loginForm" onsubmit="return doLogin(event)">
         <div class="field">
@@ -78,6 +73,7 @@
 
       <!-- 注册 -->
       <form class="auth-form" id="registerForm" onsubmit="return doRegister(event)">
+        <div class="back-row"><a href="javascript:void(0)" onclick="switchTab('login')" data-i18n="auth.backLogin">← 返回登录</a></div>
         <div class="field">
           <label data-i18n="auth.userType">用户类型 *</label>
           <div class="seg" id="regTypeSeg">
@@ -170,9 +166,8 @@
       const adminMode = r === "admin";
       document.querySelectorAll("#loginRoleSeg .seg-item").forEach((e) =>
         e.classList.toggle("active", e.dataset.r === r));
-      // 注册入口对所有身份可见：管理员点注册时自动切回“预约用户”身份
-      const regTab = document.querySelector('.auth-tabs .at[data-tab="register"]');
-      if (regTab) regTab.style.display = adminMode ? "none" : "";
+      // 注册入口只在登录页“先注册”链接，管理员模式隐藏该链接
+
       const joinBox = document.querySelector(".auth-join");
       if (joinBox) joinBox.style.display = adminMode ? "none" : "";
       if (adminMode && tab === "register") switchTab("login");
@@ -204,7 +199,8 @@
       document.getElementById("loginForm").classList.toggle("active", tab === "login");
       document.getElementById("registerForm").classList.toggle("active", tab === "register");
       document.getElementById("forgotForm").classList.toggle("active", tab === "forgot");
-      document.querySelector(".auth-tabs").style.display = tab === "forgot" ? "none" : "";
+      const tabsEl = document.querySelector(".auth-tabs");
+      if (tabsEl) tabsEl.style.display = tab === "forgot" ? "none" : "";
       if (tab === "login") { const m = document.getElementById("fpMsg"); m.className = "msg"; }
     }
 
