@@ -373,6 +373,8 @@ def register(body: RegisterIn, request: Request):
       - 唯一 IP 频控：同一 IP 注册数量达上限即拒绝，防止批量注册；
       - 校内用户（internal）：注册即生效；校外用户（external）：需管理员审核激活。
     """
+    if body.username.strip().lower() == "admin" or db.get_admin(body.username):
+        raise HTTPException(status_code=400, detail="管理员账号为系统保留，不能注册")
     if db.username_exists(body.username):
         raise HTTPException(status_code=409, detail="用户名已存在")
     if db.get_user_by_email(body.email):

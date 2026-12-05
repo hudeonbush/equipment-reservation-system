@@ -44,6 +44,10 @@
         </div>
         <div class="msg" id="loginMsg"></div>
         <button class="btn primary" style="width:100%" type="submit" data-i18n="auth.loginBtn">登录</button>
+        <div class="auth-join">
+          <span data-i18n="auth.noAccount">还没有账号？</span>
+          <a href="javascript:void(0)" onclick="switchTab('register')" data-i18n="auth.goRegister">先注册</a>
+        </div>
         <div class="forgot-row">
           <a href="javascript:void(0)" onclick="showForgot()" data-i18n="auth.forgot">忘记密码？</a>
         </div>
@@ -98,6 +102,7 @@
           <label data-i18n="auth.emailReq">邮箱 *</label>
           <input id="regEmail" placeholder="用于验证与找回密码，如 zhangsan@xx.com" data-i18n-ph="auth.email.ph" />
         </div>
+        <div class="sec-title" data-i18n="auth.secTitle">密保设置（单独设置，用于找回密码）</div>
         <div class="field">
           <label data-i18n="auth.secQ">密保问题 *</label>
           <select id="regSecQ">
@@ -112,10 +117,6 @@
           <input id="regSecA" placeholder="找回密码时使用，请牢记" data-i18n-ph="auth.secA.ph" />
         </div>
         <div class="mini-hint" data-i18n="auth.ipHint">同一网络（IP）最多注册 3 个账号，请勿重复注册</div>
-        <div class="field">
-          <label data-i18n="auth.phone">手机号（选填）</label>
-          <input id="regPhone" placeholder="如：13800000000" data-i18n-ph="auth.phone.ph" />
-        </div>
         <!-- 校内字段 -->
         <div class="fgroup" id="fInternal">
           <div class="field">
@@ -171,7 +172,10 @@
         e.classList.toggle("active", e.dataset.r === r));
       // 注册入口对所有身份可见：管理员点注册时自动切回“预约用户”身份
       const regTab = document.querySelector('.auth-tabs .at[data-tab="register"]');
-      if (regTab) regTab.style.display = "";
+      if (regTab) regTab.style.display = adminMode ? "none" : "";
+      const joinBox = document.querySelector(".auth-join");
+      if (joinBox) joinBox.style.display = adminMode ? "none" : "";
+      if (adminMode && tab === "register") switchTab("login");
       const forgot = document.querySelector(".forgot-row");
       if (forgot) forgot.style.display = adminMode ? "none" : "";
       const btn = document.querySelector("#loginForm .btn.primary");
@@ -302,8 +306,7 @@
             username: document.getElementById("regUser").value.trim(),
             password: document.getElementById("regPwd").value,
             real_name: realName,
-            phone: document.getElementById("regPhone").value.trim(),
-            email: document.getElementById("regEmail").value.trim(),
+                        email: document.getElementById("regEmail").value.trim(),
             security_question: secQ,
             security_answer: secA,
             user_type: isExternal ? "external" : "internal",
