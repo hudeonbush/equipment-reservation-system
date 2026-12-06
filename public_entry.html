@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>实验设备预约系统</title>
+<style>
+  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f5f7fb;color:#1f2937;font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif}
+  .box{width:min(520px,88vw);background:#fff;border-radius:16px;padding:34px 28px;box-shadow:0 12px 40px rgba(15,23,42,.12);text-align:center}
+  h1{font-size:22px;margin:0 0 10px}
+  p{line-height:1.8;color:#64748b;font-size:14px;margin:8px 0}
+  a{display:inline-block;margin-top:18px;padding:12px 24px;background:#2563eb;color:#fff;border-radius:10px;text-decoration:none;font-weight:600}
+  a:hover{background:#1d4ed8}
+  .hint{font-size:12px;color:#94a3b8;margin-top:14px;word-break:break-all}
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>实验设备预约系统</h1>
+  <p>正在连接当前测试入口，请稍候…</p>
+  <p>如果页面没有自动跳转，请点击下方按钮。</p>
+  <a id="enter" href="#">进入预约系统</a>
+  <div class="hint" id="hint"></div>
+</div>
+<script>
+(function () {
+  var RAW = "https://raw.githubusercontent.com/hudeonbush/equipment-reservation-system/main/public_url.txt?t=" + Date.now();
+  function go(u) {
+    u = u.trim().split(/\s+/)[0];
+    if (!u) return;
+    var target = u.replace(/\/+$/, "") + "/user.html";
+    document.getElementById("enter").href = target;
+    document.getElementById("hint").textContent = target;
+    location.replace(target);
+  }
+  fetch(RAW, { cache: "no-store" })
+    .then(function (r) { return r.ok ? r.text() : ""; })
+    .then(function (t) { if (t) go(t); })
+    .catch(function () {});
+  setTimeout(function () {
+    var a = document.getElementById("enter");
+    if (a.href && a.href !== "#" && a.href !== location.href) location.replace(a.href);
+  }, 2500);
+})();
+</script>
+</body>
+</html>
