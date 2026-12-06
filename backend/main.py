@@ -27,7 +27,7 @@ import mailer
 
 db.init_db()
 
-app = FastAPI(title="实验设备预约系统", version="2.4.0")
+app = FastAPI(title="实验设备预约系统", version="2.4.1")
 
 @app.middleware("http")
 async def no_cache_html(request: Request, call_next):
@@ -1190,4 +1190,5 @@ if __name__ == "__main__":
     # 端口优先读环境变量 PORT（云平台/发布服务注入），本地默认 8000
     port = int(os.environ.get("PORT", "8000"))
     uvicorn.run(app, host="0.0.0.0", port=port, reload=False)
+
 

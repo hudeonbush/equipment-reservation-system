@@ -68,6 +68,16 @@
         lines += '<div class="tt-band' + band + '" style="top:' + (((hh - H0) * 60 / SPAN) * 100) +
           '%;height:' + ((60 / SPAN) * 100) + '%"></div>';
       }
+      var slots = "";
+      if (opts.onSlotClick) {
+        for (var hs = H0; hs < H1; hs++) {
+          var slotStart = new Date(d.getFullYear(), d.getMonth(), d.getDate(), hs, 0, 0);
+          var past = slotStart.getTime() <= Date.now();
+          slots += '<div class="tt-slot' + (past ? " past" : "") + '" data-day="' + ymd(d) +
+            '" data-hour="' + hs + '" style="top:' + (((hs - H0) * 60 / SPAN) * 100) +
+            '%;height:' + ((60 / SPAN) * 100) + '%"></div>';
+        }
+      }
       var blocks = "";
       (rows || []).forEach(function (r) {
         var s = parse(r.start_time), e = parse(r.end_time);
@@ -101,7 +111,7 @@
         }
       }
       var weekend = (idx >= 5) ? " weekend" : "";
-      return '<div class="tt-col' + weekend + '" data-day="' + ymd(d) + '">' + lines + nowLine + blocks + '</div>';
+      return '<div class="tt-col' + weekend + '" data-day="' + ymd(d) + '">' + lines + slots + nowLine + blocks + '</div>';
     }).join("");
 
     var counts = { pending: 0, approved: 0, in_use: 0, cancel_requested: 0 };
@@ -122,6 +132,15 @@
       (mode === "user" ? '<span class="tt-private">' + esc(g.t ? g.t("tt.hintUser") : "") + '</span>' : '<span class="tt-private">' + esc(g.t ? g.t("tt.hintAdmin") : "") + '</span>') +
       '</div></div>';
 
+    if (opts.onSlotClick) {
+      el.querySelectorAll(".tt-slot:not(.past)").forEach(function (s) {
+        s.addEventListener("click", function () {
+          el.querySelectorAll(".tt-slot.sel").forEach(function (x) { x.classList.remove("sel"); });
+          s.classList.add("sel");
+          opts.onSlotClick(s.getAttribute("data-day"), Number(s.getAttribute("data-hour")));
+        });
+      });
+    }
     if (opts.onClick) {
       el.querySelectorAll(".tt-block").forEach(function (b) {
         b.setAttribute("data-clickable", "1");

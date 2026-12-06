@@ -419,13 +419,22 @@ async function loadSchedule(eid) {
   try {
     const d = await api(`/api/equipment/${eid}/schedule`);
     const rows = d.list || [];
-    hint.textContent = t("schedule.hint", { n: rows.length });
-    if (!rows.length) {
-      box.innerHTML = `<div class="empty compact">${t("schedule.free")}</div>`;
-      return;
-    }
-    box.innerHTML = `<div id="ttResBox" class="tt-wrap" style="--tt-h:320px"></div>`;
-    Timetable.render(document.getElementById("ttResBox"), rows, { mode: "user" });
+    hint.textContent = t("schedule.hint", { n: rows.length }) + t("schedule.clickHint");
+    box.innerHTML = `<div id="ttResBox" class="tt-wrap" style="--tt-h:460px"></div>`;
+    Timetable.render(document.getElementById("ttResBox"), rows, {
+      mode: "user",
+      onSlotClick(day, hour) {
+        const st = new Date(day + "T00:00:00");
+        st.setHours(hour, 0, 0, 0);
+        const en = new Date(st.getTime() + 60 * 60 * 1000);
+        document.getElementById("resStart").value = localInput(st);
+        document.getElementById("resEnd").value = localInput(en);
+        document.querySelectorAll("#quickDates .quick-date").forEach((b) => b.classList.remove("on"));
+        const msg = document.getElementById("resMsg");
+        msg.className = "msg ok";
+        msg.textContent = t("schedule.slotPicked", { s: localInput(st).replace("T", " "), e: localInput(en).replace("T", " ") });
+      },
+    });
   } catch (err) {
     box.innerHTML = `<div class="empty">${t("schedule.fail")}</div>`;
   }

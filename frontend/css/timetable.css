@@ -54,9 +54,21 @@
   padding: 1px 5px; border-radius: 8px; line-height: 1.4;
 }
 
+/* 可点选空白时段 */
+.tt-slot {
+  position: absolute; left: 0; right: 0; z-index: 1;
+  cursor: pointer; border-radius: 6px;
+  transition: background .12s ease, box-shadow .12s ease;
+}
+.tt-slot:hover { background: rgba(63, 126, 247, .12); box-shadow: inset 0 0 0 1px rgba(63, 126, 247, .35); }
+.tt-slot.sel { background: rgba(63, 126, 247, .2); box-shadow: inset 0 0 0 2px #3f7ef7; }
+.tt-slot.past { cursor: default; }
+.tt-slot.past:hover { background: transparent; box-shadow: none; }
+
 /* 预约色块 */
 .tt-block {
   position: absolute; left: 4px; right: 4px;
+  z-index: 3;
   border-radius: 8px; padding: 3px 6px;
   overflow: hidden; display: flex; flex-direction: column; gap: 1px;
   cursor: default; color: #fff;

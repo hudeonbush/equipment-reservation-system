@@ -316,15 +316,17 @@ tbody tr:last-child td { border-bottom: none; }
 .fav.on { color: #e0596b; }
 
 /* 宽弹窗 */
-.modal.wide { width: 720px; }
+.modal.wide { width: 720px; max-height: 92vh; }
 
 /* 设备排期 */
 .schedule-box {
   border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 11px 13px;
-  background: linear-gradient(180deg, #fafcff, #f4f8fe); margin-bottom: 13px; max-height: 190px; overflow-y: auto;
+  background: linear-gradient(180deg, #fafcff, #f4f8fe); margin-bottom: 13px; max-height: none; overflow: visible;
 }
 .schedule-title { font-size: 12px; color: var(--muted); margin-bottom: 8px; font-weight: 600; letter-spacing: .02em; }
 .schedule-list .empty { padding: 10px 0; }
+.res-time-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 640px) { .res-time-grid { grid-template-columns: 1fr; gap: 0; } }
 .s-row {
   display: flex; align-items: center; gap: 8px; padding: 7px 9px; font-size: 12px;
   border-radius: 9px; background: #fff; border: 1px solid var(--line); margin-bottom: 6px;
