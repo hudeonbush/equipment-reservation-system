@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title data-i18n="title.login">实验设备预约系统 · 登录</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-  <link rel="stylesheet" href="/css/style.css?v=20261204i" />
+  <link rel="stylesheet" href="/css/style.css?v=20261206c" />
 </head>
 <body>
   <div class="lang-fixed">
@@ -46,7 +46,9 @@
         <div class="forgot-row">
           <a href="javascript:void(0)" onclick="showForgot()" data-i18n="auth.forgot">忘记密码？</a>
         </div>
+        <div class="privacy-entry"><a href="javascript:void(0)" onclick="openPrivacyNotice(event)" data-i18n="privacy.link">使用须知</a></div>
       </form>
+
 
       <!-- 忘记密码（密保提问验证） -->
       <form class="auth-form" id="forgotForm" onsubmit="return doForgot(event)">
@@ -149,6 +151,15 @@
             <input id="regSup2" placeholder="如：李教授" data-i18n-ph="auth.sup2.ph" />
           </div>
         </div>
+        <div class="consent-row">
+          <input type="checkbox" id="regPrivacy" />
+          <label for="regPrivacy">
+            <span data-i18n="privacy.consentPrefix">我已阅读并同意</span>
+            <a href="javascript:void(0)" onclick="openPrivacyNotice(event)" data-i18n="privacy.consentDoc">《使用须知》</a>
+            <span data-i18n="privacy.consentSuffix">，同意为注册、预约、审批、通知和安全目的处理我的个人信息。</span>
+          </label>
+        </div>
+        <div class="privacy-entry"><a href="javascript:void(0)" onclick="openPrivacyNotice(event)" data-i18n="privacy.link">使用须知</a></div>
         <div class="msg" id="regMsg"></div>
         <button class="btn primary" style="width:100%" type="submit" data-i18n="auth.registerBtn">注册</button>
       </form>
@@ -158,8 +169,13 @@
 
   <script src="/js/i18n.js?v=20261204i"></script>
   <script src="/js/common.js?v=20261204i"></script>
+  <script src="/js/privacy-notice.js?v=20261206c"></script>
   <script>
     let loginRole = "user";
+    let privacyVersion = "";
+    fetch("/api/privacy-meta").then(r => r.json()).then(d => {
+      privacyVersion = d.version || "";
+    }).catch(() => {});
 
     function pickLoginRole(r, quiet) {
       loginRole = r;
@@ -202,6 +218,11 @@
       const tabsEl = document.querySelector(".auth-tabs");
       if (tabsEl) tabsEl.style.display = tab === "forgot" ? "none" : "";
       if (tab === "login") { const m = document.getElementById("fpMsg"); m.className = "msg"; }
+      if (tab === "register" && window.ersPrivacy) {
+        const box = document.getElementById("regPrivacy");
+        if (box) box.checked = false;
+        window.ersPrivacy.requireRegistrationNotice();
+      }
     }
 
     function showForgot() { switchTab("forgot"); }
@@ -285,6 +306,11 @@
       e.preventDefault();
       const msg = document.getElementById("regMsg");
       msg.className = "msg";
+      if (!window.ersPrivacy || !window.ersPrivacy.registrationConfirmed()) {
+        msg.className = "msg err"; msg.textContent = t("privacy.errGate");
+        if (window.ersPrivacy) window.ersPrivacy.requireRegistrationNotice();
+        return false;
+      }
       const isExternal = document.querySelector("#regTypeSeg .seg-item.active").dataset.t === "external";
       const realName = document.getElementById("regName").value.trim();
       if (!realName) { msg.className = "msg err"; msg.textContent = t("auth.errNameRequired"); return; }
@@ -295,6 +321,12 @@
       const secA = document.getElementById("regSecA").value.trim();
       if (!secQ) { msg.className = "msg err"; msg.textContent = t("auth.errSecQRequired"); return; }
       if (!secA) { msg.className = "msg err"; msg.textContent = t("auth.errAnswerRequired"); return; }
+      if (!document.getElementById("regPrivacy").checked) {
+        msg.className = "msg err"; msg.textContent = t("privacy.errConsent"); return;
+      }
+      if (!privacyVersion) {
+        msg.className = "msg err"; msg.textContent = t("privacy.errVersion"); return;
+      }
       try {
         const r = await api("/api/register", {
           method: "POST",
@@ -311,6 +343,8 @@
             department: document.getElementById("regDept").value.trim(),
             student_id: document.getElementById("regStudentId").value.trim(),
             supervisor: document.getElementById("regSupervisor").value.trim() || document.getElementById("regSup2").value.trim(),
+            privacy_consent: true,
+            privacy_version: privacyVersion,
           }),
         });
         msg.className = "msg ok";
@@ -329,5 +363,7 @@
   </script>
 </body>
 </html>
+
+
 
 

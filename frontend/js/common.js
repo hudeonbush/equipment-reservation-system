@@ -6,7 +6,7 @@ const RES_TAG = { pending: "orange", approved: "green", in_use: "inuse", cancel_
 const EQUIP_TAG = { available: "green", maintenance: "orange", disabled: "red" };
 // 三角色账号体系：用户类型 + 账号状态（借鉴高校共享平台）
 const USER_TYPE_TAG = { internal: "green", external: "inuse" };
-const USER_STATUS_TAG = { active: "green", pending: "orange", rejected: "red", disabled: "gray" };
+const USER_STATUS_TAG = { active: "green", pending: "orange", rejected: "red", disabled: "gray", cancelled: "gray" };
 
 function getToken() { return localStorage.getItem(TOKEN_KEY); }
 function getUser() { try { return JSON.parse(localStorage.getItem(USER_KEY)); } catch (e) { return null; } }

@@ -1,11 +1,11 @@
 """邮件发送模块（账号安全：注册邮箱验证码 / 忘记密码重置码）。
 
-支持三种发送通道，按优先级自动选择：
+支持两种真实发送通道，按优先级自动选择：
   1. Brevo HTTP API（配置 BREVO_API_KEY）：走标准 HTTPS(443)，
      适用于 Render 等封禁出站 SMTP 端口(25/465/587) 的云平台免费档。
   2. SMTP（配置 SMTP_HOST/SMTP_USER/SMTP_PASS）：本地或自建环境直接发信。
-  3. 开发模式（两者都未配置）：验证码不真正发信，打印到服务端日志，
-     并在接口响应里返回 dev_code 字段，仅用于本地联调。
+两者都未配置或发送失败时，调用方应返回 503，不得把验证码回显给用户。
+只有显式设置 ERS_DEV_MODE=1 且请求来自本机时，接口才允许返回开发码用于联调。
 
 多语言：send_code() 接受 lang（zh-CN / zh-TW / en），按语言生成邮件标题与正文；
 未识别语言回退简体中文。
@@ -63,8 +63,8 @@ MAIL_FROM = (os.environ.get("MAIL_FROM") or SMTP_USER).strip()
 _BREVO_READY = bool(BREVO_API_KEY) and bool(BREVO_SENDER)
 _SMTP_READY = bool(SMTP_HOST and SMTP_USER and SMTP_PASS)
 
-# 开发模式：没有任何真实发送通道时，验证码暴露在接口响应与日志中，仅用于本地联调
-DEV_MODE = not (_BREVO_READY or _SMTP_READY)
+# 开发模式：仅在显式设置 ERS_DEV_MODE=1 时启用；验证码只用于本机联调，绝不回显到生产响应
+DEV_MODE = not (_BREVO_READY or _SMTP_READY) and (os.environ.get("ERS_DEV_MODE", "0") == "1")
 
 # ----------------------------- 多语言文案 -----------------------------
 _LANGS = ("zh-CN", "zh-TW", "en")

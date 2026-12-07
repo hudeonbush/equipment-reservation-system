@@ -438,11 +438,14 @@ async function loadUsers() {
     if (u.status === "pending") {
       acts = `<button class="btn sm primary" onclick="approveUser(${u.id})">${t("btn.activate")}</button>
               <button class="btn sm danger" onclick="rejectUser(${u.id})">${t("btn.reject")}</button>`;
+    } else if (u.status === "cancelled") {
+      acts = `<button class="btn sm" onclick="openPwdModal(${u.id}, '${esc(u.real_name || u.username)}')">${t("btn.resetPwd")}</button>`;
     } else {
       const toggle = u.status === "disabled"
         ? `<button class="btn sm" onclick="toggleUser(${u.id})">${t("btn.enable")}</button>`
         : `<button class="btn sm danger" onclick="toggleUser(${u.id})">${t("btn.disable")}</button>`;
-      acts = `${toggle}<button class="btn sm" onclick="openPwdModal(${u.id}, '${esc(u.real_name || u.username)}')">${t("btn.resetPwd")}</button>`;
+      acts = `${toggle}<button class="btn sm" onclick="openPwdModal(${u.id}, '${esc(u.real_name || u.username)}')">${t("btn.resetPwd")}</button>
+              <button class="btn sm danger" onclick="cancelUserAccount(${u.id})">${t("btn.cancelAccount")}</button>`;
     }
     return `<tr>
       <td>${u.id}</td>
@@ -474,6 +477,13 @@ async function rejectUser(id) {
 async function toggleUser(id) {
   try {
     const r = await api(`/api/users/${id}/toggle`, { method: "POST" });
+    alert(r.message); loadUsers(); loadStats();
+  } catch (err) { alert(err.message); }
+}
+async function cancelUserAccount(id) {
+  if (!confirm(t("confirm.cancelUser"))) return;
+  try {
+    const r = await api(`/api/users/${id}/cancel-account`, { method: "POST" });
     alert(r.message); loadUsers(); loadStats();
   } catch (err) { alert(err.message); }
 }

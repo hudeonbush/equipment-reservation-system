@@ -1,5 +1,5 @@
 /* ===== 预约时间表（周视图）v2 ===== */
-.tt-wrap { --tt-h: 560px; }
+.tt-wrap { --tt-h: 680px; }
 
 .tt {
   border: 1px solid var(--line);
@@ -8,6 +8,17 @@
   box-shadow: var(--shadow);
   overflow: hidden;
 }
+.tt-nav {
+  display: flex; align-items: center; justify-content: flex-end; gap: 6px;
+  padding: 8px 10px; border-bottom: 1px solid var(--line-soft); background: #fff;
+}
+.tt-nav-btn, .tt-nav-today {
+  border: 1px solid var(--line); background: #fff; color: var(--ink-2);
+  border-radius: 8px; cursor: pointer; font-size: 12px; line-height: 1;
+  padding: 6px 9px;
+}
+.tt-nav-btn:hover, .tt-nav-today:hover { border-color: var(--brand); color: var(--brand-d); }
+.tt-nav .tt-range { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; margin: 0 4px; }
 
 /* 顶部星期栏：滚动时吸顶 */
 .tt-scroll { max-height: var(--tt-h); overflow: auto; scrollbar-width: thin; }
@@ -45,6 +56,7 @@
 .tt-col.weekend { background: #fbfcff; }
 .tt-band { position: absolute; left: 0; right: 0; pointer-events: none; }
 .tt-band.odd { background: #fafcff; }
+.tt-half { position: absolute; left: 0; right: 0; border-top: 1px dashed #e3eaf5; pointer-events: none; }
 
 /* 当前时刻线 */
 .tt-now { position: absolute; left: 0; right: 0; border-top: 1.5px dashed #ef7b7b; pointer-events: none; z-index: 2; }
@@ -146,7 +158,7 @@
 .tt-seg button.active { background: #fff; color: var(--brand-d); box-shadow: var(--shadow-xs); font-weight: 600; }
 
 @media (max-width: 900px) {
-  .tt-wrap { --tt-h: 440px; }
+  .tt-wrap { --tt-h: 520px; }
   .tt-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 

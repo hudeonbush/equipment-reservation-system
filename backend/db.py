@@ -216,6 +216,9 @@ users = Table(
     Column("security_question", String(200)),
     Column("security_answer_hash", String(200)),
     Column("register_ip", String(64)),
+    # 个人信息保护：同意记录（时间 + 告知版本），用于证明注册时已取得同意
+    Column("privacy_consent_at", String(30)),
+    Column("privacy_consent_version", String(20)),
     # 登录安全（借鉴毕设登录日志与防爆破）：连续失败次数 + 锁定截止时间
     Column("failed_attempts", Integer, server_default="0"),
     Column("locked_until", String(20)),
@@ -341,6 +344,7 @@ def create_user(
     org_name: str = "", org_type: str = "", department: str = "",
     student_id: str = "", supervisor: str = "",
     security_question: str = "", security_answer_hash: str = "", register_ip: str = "",
+    privacy_consent_at: str = "", privacy_consent_version: str = "",
 ) -> int:
     with app_engine.begin() as c:
         res = c.execute(insert(users).values(
@@ -351,6 +355,8 @@ def create_user(
             department=department, student_id=student_id, supervisor=supervisor,
             security_question=security_question, security_answer_hash=security_answer_hash,
             register_ip=register_ip,
+            privacy_consent_at=privacy_consent_at,
+            privacy_consent_version=privacy_consent_version,
             created_at=now_str(),
         ))
         return res.inserted_primary_key[0]
@@ -407,6 +413,18 @@ def set_user_status(uid: int, status: str) -> int:
     """启用/禁用/驳回用户账号。"""
     with app_engine.begin() as c:
         return c.execute(update(users).where(users.c.id == uid).values(status=status)).rowcount
+
+
+def cancel_user_account(uid: int) -> int:
+    """注销账号：保留历史记录用于审计，状态标记为 cancelled，并清理登录会话。"""
+    with app_engine.begin() as c:
+        n = c.execute(update(users).where(users.c.id == uid).values(
+            status="cancelled", failed_attempts=0, locked_until=None,
+        )).rowcount
+        c.execute(delete(sessions).where(and_(
+            sessions.c.user_id == uid, sessions.c.role == "user",
+        )))
+        return n
 
 
 def set_user_type(uid: int, user_type: str) -> int:
@@ -1192,6 +1210,8 @@ def _migrate() -> None:
         "security_question": "VARCHAR(200)",
         "security_answer_hash": "VARCHAR(200)",
         "register_ip": "VARCHAR(64)",
+        "privacy_consent_at": "VARCHAR(30)",
+        "privacy_consent_version": "VARCHAR(20)",
     }
     existing = _columns(app_engine, "users")
     for col, ddl in new_cols.items():
@@ -1296,7 +1316,9 @@ def _sync_admin_password() -> None:
 
     管理员账号在首次初始化时创建，此后 _seed 不会再改其密码；
     因此部署后再设置 ADMIN_PASSWORD 也需要能真正生效，这里在每次启动时对齐。
+    同时清除旧版本可能写入 settings 表的明文口令。
     """
+    set_setting("admin_password", "")
     pw = (os.environ.get("ADMIN_PASSWORD") or "").strip()
     if not pw:
         return
@@ -1314,7 +1336,6 @@ def _sync_admin_password() -> None:
                 .values(password_hash=target_hash)
             )
             print("[init] 已按 ADMIN_PASSWORD 同步管理员账号密码")
-    set_setting("admin_password", pw)
 
 
 def init_db() -> None:
@@ -1342,13 +1363,13 @@ def _seed() -> None:
                 username="admin", password_hash=hash_pwd(pw),
                 display_name="系统管理员", created_at=now_str(),
             ))
-        set_setting("admin_password", pw)
+        set_setting("admin_password", "")  # 不再把明文口令写入数据库设置表
         try:
             with open(os.path.join(DATA_DIR, "ADMIN_PASSWORD.txt"), "w", encoding="utf-8") as f:
-                f.write(pw)
+                f.write(pw + "\n")
         except Exception:
             pass
-        print(f"[init] 管理员初始密码已生成：{pw}（已写入 ADMIN_PASSWORD.txt 与 admin 库 settings 表）")
+        print("[init] 管理员初始密码已生成，请查看数据目录中的 ADMIN_PASSWORD.txt 并妥善保存")
 
     # 设备目录：仅首次填充示例设备（管理员可在后台任意增删改，属真实管理数据）
     with admin_engine.connect() as c:

@@ -27,14 +27,24 @@ import mailer
 
 db.init_db()
 
-app = FastAPI(title="实验设备预约系统", version="2.4.1")
+app = FastAPI(title="实验设备预约系统", version="2.4.3")
+
+# 使用须知：部署单位应通过环境变量填写真实主体与联系方式
+PRIVACY_VERSION = (os.environ.get("PRIVACY_VERSION") or "2026-12-06.4").strip()
+PRIVACY_EFFECTIVE = (os.environ.get("PRIVACY_EFFECTIVE") or "2026-12-06").strip()
+PRIVACY_CONTROLLER = (os.environ.get("PRIVACY_CONTROLLER")
+                      or "实验设备预约系统运营单位").strip()
+PRIVACY_CONTACT = (os.environ.get("PRIVACY_CONTACT") or "设备管理员").strip()
+PRIVACY_EMAIL = (os.environ.get("PRIVACY_EMAIL") or "").strip()
+PRIVACY_PHONE = (os.environ.get("PRIVACY_PHONE") or "").strip()
+CORS_ORIGINS = [o.strip() for o in (os.environ.get("ERS_CORS_ORIGINS") or "").split(",") if o.strip()]
 
 @app.middleware("http")
 async def no_cache_html(request: Request, call_next):
     """HTML/JS/CSS 不缓存，避免更新后浏览器仍显示旧界面。"""
     resp = await call_next(request)
     path = request.url.path
-    if path in ("/", "/index.html", "/admin.html", "/user.html") or path.endswith((".js", ".css")):
+    if path.endswith((".html", ".js", ".css")):
         resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
         resp.headers["Pragma"] = "no-cache"
         resp.headers["Expires"] = "0"
@@ -44,10 +54,10 @@ FRONTEND_DIR = os.path.join(os.path.dirname(__file__), "..", "frontend")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=CORS_ORIGINS or [],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "X-Auth-Token", "Authorization"],
 )
 
 
@@ -55,6 +65,19 @@ app.add_middleware(
 def health():
     """健康检查（Render 等平台探活用）。"""
     return {"ok": True, "service": "equipment-reservation"}
+
+
+@app.get("/api/privacy-meta")
+def privacy_meta():
+    """公开的隐私告知元信息：版本、生效日期、运营者与权利请求联系方式。"""
+    return {
+        "version": PRIVACY_VERSION,
+        "effective_date": PRIVACY_EFFECTIVE,
+        "controller": PRIVACY_CONTROLLER,
+        "contact": PRIVACY_CONTACT,
+        "email": PRIVACY_EMAIL,
+        "phone": PRIVACY_PHONE,
+    }
 
 
 # ----------------------------- 鉴权辅助 -----------------------------
@@ -93,10 +116,11 @@ def require_admin(user: dict = Depends(get_current_user)) -> dict:
 
 
 def _public_user(u: dict) -> dict:
-    """对外输出的用户对象：剔除密码哈希等敏感字段。"""
+    """对外输出的用户对象：剔除口令、密保答案哈希、注册 IP 等敏感字段。"""
     if not u:
         return {}
-    out = {k: v for k, v in u.items() if k not in ("password_hash",)}
+    hidden = ("password_hash", "security_answer_hash", "register_ip")
+    out = {k: v for k, v in u.items() if k not in hidden}
     return out
 
 
@@ -120,6 +144,9 @@ class RegisterIn(BaseModel):
     # 账号安全：密保提问（替代短信/邮箱验证码）
     security_question: str = ""
     security_answer: str = ""
+    # 个人信息保护：注册时必须明确勾选同意，且告知版本必须是当前版本
+    privacy_consent: bool = False
+    privacy_version: str = ""
 
     @field_validator("username")
     @classmethod
@@ -155,6 +182,20 @@ class RegisterIn(BaseModel):
         if not v or len(v.strip()) < 2:
             raise ValueError("密保答案至少 2 个字符")
         return v.strip()
+
+    @field_validator("privacy_consent")
+    @classmethod
+    def _privacy_consent(cls, v):
+        if not v:
+            raise ValueError("请先阅读并勾选同意《使用须知》")
+        return True
+
+    @field_validator("privacy_version")
+    @classmethod
+    def _privacy_version(cls, v):
+        if (v or "").strip() != PRIVACY_VERSION:
+            raise ValueError("使用须知版本已更新，请刷新页面后重新确认")
+        return PRIVACY_VERSION
 
     @field_validator("user_type")
     @classmethod
@@ -343,8 +384,8 @@ def _check_send_rate(email: str, purpose: str, ip: str) -> None:
 def send_code(body: SendCodeIn, request: Request):
     """发送邮箱验证码（注册 / 找回密码）。
 
-    未配置 SMTP 时进入开发模式：验证码打印到日志并随响应返回 dev_code，
-    配置 SMTP 后走真实邮件（见 backend/.env 的 SMTP_* 配置）。
+    未配置邮件或发送失败时返回 503，不把验证码回显给调用方；
+    只有显式 ERS_DEV_MODE=1 且请求来自本机时才返回 dev_code，供本地联调。
     频控：同邮箱 60 秒冷却 + 同 IP 每小时 10 次 / 每日 30 次。
     """
     email = body.email
@@ -359,10 +400,13 @@ def send_code(body: SendCodeIn, request: Request):
     expires = (datetime.now() + timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M:%S")
     db.set_verify_code(email, body.purpose, _code_hash(code), expires)
     sent = mailer.send_code(email, code, body.purpose, lang=body.lang)
-    resp = {"ok": True, "message": "验证码已发送，10 分钟内有效", "dev_mode": not sent}
     if not sent:
-        resp["dev_code"] = code  # 仅开发模式（未配置 SMTP）返回，便于本地联调
-    return resp
+        # 生产环境绝不把验证码回显给调用方；只有显式开发模式 + 本机请求才允许联调
+        client_host = (request.client.host if request.client else "")
+        if mailer.DEV_MODE and client_host in ("127.0.0.1", "localhost", "::1"):
+            return {"ok": True, "message": "开发模式：验证码仅用于本机联调", "dev_mode": True, "dev_code": code}
+        raise HTTPException(status_code=503, detail="邮件服务未配置或发送失败，请联系管理员")
+    return {"ok": True, "message": "验证码已发送，10 分钟内有效", "dev_mode": False}
 
 
 def _answer_hash(ans: str) -> str:
@@ -385,6 +429,11 @@ def register(body: RegisterIn, request: Request):
       - 唯一 IP 频控：同一 IP 注册数量达上限即拒绝，防止批量注册；
       - 校内用户（internal）：注册即生效；校外用户（external）：需管理员审核激活。
     """
+    # 隐私同意是注册的前置条件；即使请求体缺省这两个字段也必须拦下
+    if not body.privacy_consent:
+        raise HTTPException(status_code=422, detail="请先阅读并勾选同意《使用须知》")
+    if (body.privacy_version or "").strip() != PRIVACY_VERSION:
+        raise HTTPException(status_code=422, detail="使用须知版本已更新，请刷新页面后重新确认")
     if body.username.strip().lower() == "admin" or db.get_admin(body.username):
         raise HTTPException(status_code=400, detail="管理员账号为系统保留，不能注册")
     if db.username_exists(body.username):
@@ -408,6 +457,8 @@ def register(body: RegisterIn, request: Request):
         security_question=body.security_question,
         security_answer_hash=_answer_hash(body.security_answer),
         register_ip=client_ip,
+        privacy_consent_at=db.now_str(),
+        privacy_consent_version=body.privacy_version,
     )
     msg = (
         "注册成功，请等待管理员审核激活后预约"
@@ -489,8 +540,8 @@ class ForgotPasswordIn(BaseModel):
 
 
 @app.post("/api/forgot-password")
-def forgot_password(body: SendCodeIn):
-    """忘记密码：向注册邮箱发送重置验证码。"""
+def forgot_password(body: SendCodeIn, request: Request):
+    """忘记密码：向注册邮箱发送重置验证码；发送失败返回 503，不回显验证码。"""
     u = db.get_user_by_email(body.email)
     if not u:
         raise HTTPException(status_code=404, detail="该邮箱未注册")
@@ -498,10 +549,12 @@ def forgot_password(body: SendCodeIn):
     expires = (datetime.now() + timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M:%S")
     db.set_verify_code(body.email, "reset", _code_hash(code), expires)
     sent = mailer.send_code(body.email, code, "reset", lang=body.lang)
-    resp = {"ok": True, "message": "重置验证码已发送，10 分钟内有效", "dev_mode": not sent}
     if not sent:
-        resp["dev_code"] = code
-    return resp
+        client_host = (request.client.host if request.client else "")
+        if mailer.DEV_MODE and client_host in ("127.0.0.1", "localhost", "::1"):
+            return {"ok": True, "message": "开发模式：验证码仅用于本机联调", "dev_mode": True, "dev_code": code}
+        raise HTTPException(status_code=503, detail="邮件服务未配置或发送失败，请联系管理员")
+    return {"ok": True, "message": "重置验证码已发送，10 分钟内有效", "dev_mode": False}
 
 
 @app.post("/api/reset-password")
@@ -539,6 +592,8 @@ def login(body: LoginIn):
         raise HTTPException(status_code=403, detail="注册申请未通过审核，请联系管理员")
     if u["status"] == "disabled":
         raise HTTPException(status_code=403, detail="账号已被禁用，请联系管理员")
+    if u["status"] == "cancelled":
+        raise HTTPException(status_code=403, detail="账号已注销，无法登录")
     token = db.new_token()
     db.create_session(token, u["id"], "user")
     u["role"] = "user"
@@ -611,9 +666,23 @@ def toggle_user(uid: int, admin: dict = Depends(require_admin)):
     u = db.get_user_by_id(uid)
     if not u:
         raise HTTPException(status_code=404, detail="用户不存在")
+    if u["status"] == "cancelled":
+        raise HTTPException(status_code=400, detail="账号已注销，不能启用")
     new_status = "active" if u["status"] == "disabled" else "disabled"
     db.set_user_status(uid, new_status)
     return {"ok": True, "status": new_status, "message": "已启用" if new_status == "active" else "已禁用"}
+
+
+@app.post("/api/users/{uid}/cancel-account")
+def cancel_user_account(uid: int, admin: dict = Depends(require_admin)):
+    """注销预约账号：保留历史审计记录，清除登录会话，注销后不可登录。"""
+    u = db.get_user_by_id(uid)
+    if not u:
+        raise HTTPException(status_code=404, detail="用户不存在")
+    if u["status"] == "cancelled":
+        return {"ok": True, "status": "cancelled", "message": "该账号已注销"}
+    db.cancel_user_account(uid)
+    return {"ok": True, "status": "cancelled", "message": f"已注销 {u['real_name'] or u['username']} 的账号"}
 
 
 class ResetPwdIn(BaseModel):
@@ -888,12 +957,44 @@ def handle_repair(rid: int, body: RepairHandleIn, admin: dict = Depends(require_
 
 
 # ----------------------------- 预约接口（预约在 app 库） -----------------------------
+BOOKING_START_HOUR = 7
+BOOKING_END_HOUR = 24
+BOOKING_SLOT_MINUTES = 30
+
+
+def _check_booking_window(start_s: str, end_s: str) -> None:
+    """统一校验开放时段：每天 07:00-24:00，按 30 分钟块预约。
+
+    24:00 在 datetime 中表示为次日 00:00，因此允许结束时间落在次日零点。
+    """
+    start = _parse_dt(start_s)
+    end = _parse_dt(end_s)
+    if not start or not end:
+        raise HTTPException(status_code=400, detail="时间格式不正确，请重新选择时间块")
+    if start.second or end.second:
+        raise HTTPException(status_code=400, detail="预约时间必须为整分钟")
+    if start.minute not in (0, 30) or end.minute not in (0, 30):
+        raise HTTPException(status_code=400, detail="预约时间必须按 30 分钟块选择")
+    if start.hour < BOOKING_START_HOUR:
+        raise HTTPException(status_code=400, detail="每天可预约时间为 07:00-24:00")
+    if end <= start:
+        raise HTTPException(status_code=400, detail="结束时间必须晚于开始时间")
+    latest = datetime.combine(start.date() + timedelta(days=1), datetime.min.time())
+    if end > latest:
+        raise HTTPException(status_code=400, detail="每天可预约时间最晚到 24:00")
+    if end.date() == start.date() and end.hour >= BOOKING_END_HOUR:
+        raise HTTPException(status_code=400, detail="每天可预约时间最晚到 24:00")
+    if end.date() != start.date() and not (end.date() == start.date() + timedelta(days=1) and end.hour == 0 and end.minute == 0):
+        raise HTTPException(status_code=400, detail="预约不能跨天，24:00 请选择当天最后一个时间块")
+    if int((end - start).total_seconds()) % (BOOKING_SLOT_MINUTES * 60) != 0:
+        raise HTTPException(status_code=400, detail="预约时长必须为 30 分钟的整数倍")
+
+
 @app.post("/api/reservations")
 def create_reservation(body: ReservationIn, user: dict = Depends(get_current_user)):
     if user["status"] != "active":
         raise HTTPException(status_code=403, detail="账号未激活，暂不能提交预约")
-    if body.end_time <= body.start_time:
-        raise HTTPException(status_code=400, detail="结束时间必须晚于开始时间")
+    _check_booking_window(body.start_time, body.end_time)
     eq = db.get_equipment(body.equipment_id)
     if not eq:
         raise HTTPException(status_code=404, detail="设备不存在")
@@ -1190,5 +1291,8 @@ if __name__ == "__main__":
     # 端口优先读环境变量 PORT（云平台/发布服务注入），本地默认 8000
     port = int(os.environ.get("PORT", "8000"))
     uvicorn.run(app, host="0.0.0.0", port=port, reload=False)
+
+
+
 
 

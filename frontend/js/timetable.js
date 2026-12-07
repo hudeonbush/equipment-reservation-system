@@ -5,7 +5,8 @@
  */
 (function (g) {
   "use strict";
-  var H0 = 8, H1 = 22; // 展示 08:00 - 22:00
+  var H0 = 7, H1 = 24; // 展示 07:00 - 24:00
+  var STEP = 30; // 预约最小时间块：30 分钟
   var SPAN = (H1 - H0) * 60;
   var WEEK = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
   var WEEK_EN = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -57,7 +58,9 @@
 
     var axis = '<div class="tt-axis">';
     for (var h = H0; h <= H1; h++) {
-      axis += '<div class="tt-h" style="top:' + (((h - H0) * 60 / SPAN) * 100) + '%">' + pad(h) + ':00</div>';
+      var top = ((h - H0) * 60 / SPAN) * 100;
+      var pos = h === H0 ? 'top:7px;transform:none' : (h === H1 ? 'top:auto;bottom:0;transform:none' : 'top:' + top + '%');
+      axis += '<div class="tt-h" style="' + pos + '">' + pad(h) + ':00</div>';
     }
     axis += '</div>';
 
@@ -68,21 +71,26 @@
         lines += '<div class="tt-band' + band + '" style="top:' + (((hh - H0) * 60 / SPAN) * 100) +
           '%;height:' + ((60 / SPAN) * 100) + '%"></div>';
       }
+      for (var half = H0 * 60 + 30; half < H1 * 60; half += 60) {
+        lines += '<div class="tt-half" style="top:' + (((half - H0 * 60) / SPAN) * 100) + '%"></div>';
+      }
       var slots = "";
       if (opts.onSlotClick) {
-        for (var hs = H0; hs < H1; hs++) {
-          var slotStart = new Date(d.getFullYear(), d.getMonth(), d.getDate(), hs, 0, 0);
+        for (var m = H0 * 60; m < H1 * 60; m += STEP) {
+          var sh = Math.floor(m / 60), sm = m % 60;
+          var slotStart = new Date(d.getFullYear(), d.getMonth(), d.getDate(), sh, sm, 0);
           var past = slotStart.getTime() <= Date.now();
           slots += '<div class="tt-slot' + (past ? " past" : "") + '" data-day="' + ymd(d) +
-            '" data-hour="' + hs + '" style="top:' + (((hs - H0) * 60 / SPAN) * 100) +
-            '%;height:' + ((60 / SPAN) * 100) + '%"></div>';
+            '" data-minute="' + m + '" style="top:' + (((m - H0 * 60) / SPAN) * 100) +
+            '%;height:' + ((STEP / SPAN) * 100) + '%"></div>';
         }
       }
       var blocks = "";
       (rows || []).forEach(function (r) {
         var s = parse(r.start_time), e = parse(r.end_time);
         var sameDay = ymd(s) === ymd(d);
-        var spansMidnight = ymd(s) !== ymd(e) && ymd(d) > ymd(s) && ymd(d) <= ymd(e);
+        var endsAtMidnight = e.getHours() === 0 && e.getMinutes() === 0;
+        var spansMidnight = !endsAtMidnight && ymd(s) !== ymd(e) && ymd(d) > ymd(s) && ymd(d) <= ymd(e);
         if (!sameDay && !spansMidnight) return;
         var base = sameDay ? s : new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0);
         var startMin = Math.max(0, (base.getHours() * 60 + base.getMinutes()) - H0 * 60);
@@ -117,7 +125,20 @@
     var counts = { pending: 0, approved: 0, in_use: 0, cancel_requested: 0 };
     (rows || []).forEach(function (r) { if (counts[r.status] != null) counts[r.status]++; });
 
-    el.innerHTML = '<div class="tt">' +
+    var weekEnd = new Date(week.getTime() + 6 * 86400000);
+    var nav = "";
+    if (opts.onWeekNav) {
+      var zh = !(g.getLang && g.getLang() === "en");
+      nav = '<div class="tt-nav">' +
+        '<button type="button" class="tt-nav-btn" data-nav="-1" title="' + (zh ? "上一周" : "Previous week") + '">‹</button>' +
+        '<span class="tt-range">' + (week.getMonth() + 1) + '/' + week.getDate() + ' – ' +
+        (weekEnd.getMonth() + 1) + '/' + weekEnd.getDate() + '</span>' +
+        '<button type="button" class="tt-nav-btn" data-nav="1" title="' + (zh ? "下一周" : "Next week") + '">›</button>' +
+        '<button type="button" class="tt-nav-today" data-nav="0">' + (zh ? "本周" : "This week") + '</button>' +
+        '</div>';
+    }
+
+    el.innerHTML = '<div class="tt">' + nav +
       '<div class="tt-scroll"><div class="tt-head"><div class="tt-corner"></div>' + days.map(function (d, idx) {
         var isToday = ymd(d) === ymd(new Date());
         return '<div class="tt-day-h' + (isToday ? " today" : "") + (idx >= 5 ? " weekend" : "") +
@@ -132,12 +153,21 @@
       (mode === "user" ? '<span class="tt-private">' + esc(g.t ? g.t("tt.hintUser") : "") + '</span>' : '<span class="tt-private">' + esc(g.t ? g.t("tt.hintAdmin") : "") + '</span>') +
       '</div></div>';
 
+    if (opts.onWeekNav) {
+      el.querySelectorAll(".tt-nav-btn, .tt-nav-today").forEach(function (b) {
+        b.addEventListener("click", function () {
+          var d = Number(b.getAttribute("data-nav"));
+          var base = d === 0 ? weekStartOf(new Date()) : new Date(week.getTime() + d * 7 * 86400000);
+          opts.onWeekNav(base);
+        });
+      });
+    }
     if (opts.onSlotClick) {
       el.querySelectorAll(".tt-slot:not(.past)").forEach(function (s) {
         s.addEventListener("click", function () {
           el.querySelectorAll(".tt-slot.sel").forEach(function (x) { x.classList.remove("sel"); });
           s.classList.add("sel");
-          opts.onSlotClick(s.getAttribute("data-day"), Number(s.getAttribute("data-hour")));
+          opts.onSlotClick(s.getAttribute("data-day"), Number(s.getAttribute("data-minute")));
         });
       });
     }

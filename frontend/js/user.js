@@ -412,29 +412,43 @@ function showDetailSchedule() {
 function closeDetailModal() { document.getElementById("detailModal").classList.remove("show"); }
 
 // 设备排期加载（预约冲突可视化：时间表，姓名脱敏）
-async function loadSchedule(eid) {
+let resScheduleRows = [], resScheduleWeek = null;
+
+function renderResSchedule() {
   const box = document.getElementById("scheduleList");
   const hint = document.getElementById("scheduleHint");
+  if (!box || !resScheduleWeek) return;
+  hint.textContent = t("schedule.hint", { n: resScheduleRows.length }) + t("schedule.clickHint");
+  box.innerHTML = `<div id="ttResBox" class="tt-wrap" style="--tt-h:460px"></div>`;
+  Timetable.render(document.getElementById("ttResBox"), resScheduleRows, {
+    mode: "user",
+    weekStart: resScheduleWeek,
+    onWeekNav(week) { resScheduleWeek = week; renderResSchedule(); },
+    onSlotClick(day, minutes) {
+      const st = new Date(day + "T00:00:00");
+      st.setMinutes(minutes, 0, 0);
+      const en = new Date(st.getTime() + 30 * 60 * 1000);
+      document.getElementById("resStart").value = localInput(st);
+      document.getElementById("resEnd").value = localInput(en);
+      document.querySelectorAll("#quickDates .quick-date").forEach((b) => b.classList.remove("on"));
+      const msg = document.getElementById("resMsg");
+      msg.className = "msg ok";
+      msg.textContent = t("schedule.slotPicked", { s: localInput(st).replace("T", " "), e: localInput(en).replace("T", " ") });
+    },
+  });
+}
+
+async function loadSchedule(eid) {
+  const box = document.getElementById("scheduleList");
   box.innerHTML = `<div class="empty">${t("schedule.loading")}</div>`;
+  resScheduleRows = [];
+  resScheduleWeek = Timetable.weekStartOf(new Date());
   try {
-    const d = await api(`/api/equipment/${eid}/schedule`);
-    const rows = d.list || [];
-    hint.textContent = t("schedule.hint", { n: rows.length }) + t("schedule.clickHint");
-    box.innerHTML = `<div id="ttResBox" class="tt-wrap" style="--tt-h:460px"></div>`;
-    Timetable.render(document.getElementById("ttResBox"), rows, {
-      mode: "user",
-      onSlotClick(day, hour) {
-        const st = new Date(day + "T00:00:00");
-        st.setHours(hour, 0, 0, 0);
-        const en = new Date(st.getTime() + 60 * 60 * 1000);
-        document.getElementById("resStart").value = localInput(st);
-        document.getElementById("resEnd").value = localInput(en);
-        document.querySelectorAll("#quickDates .quick-date").forEach((b) => b.classList.remove("on"));
-        const msg = document.getElementById("resMsg");
-        msg.className = "msg ok";
-        msg.textContent = t("schedule.slotPicked", { s: localInput(st).replace("T", " "), e: localInput(en).replace("T", " ") });
-      },
-    });
+    const today = new Date();
+    const end = new Date(today.getTime() + 21 * 86400000);
+    const d = await api(`/api/equipment/${eid}/schedule?start=${Timetable.ymd(today)}&end=${Timetable.ymd(end)}`);
+    resScheduleRows = d.list || [];
+    renderResSchedule();
   } catch (err) {
     box.innerHTML = `<div class="empty">${t("schedule.fail")}</div>`;
   }
@@ -490,11 +504,11 @@ function setQuickDate(kind) {
   const sameDay = target.toDateString() === now.toDateString();
   if (sameDay) {
     const mins = now.getHours() * 60 + now.getMinutes();
-    if (mins >= 21 * 60) {
+    if (mins >= 23 * 60) {
       target.setDate(target.getDate() + 1);
       sh = 9; eh = 12;
-    } else if (mins >= 8 * 60) {
-      sh = Math.min(22, Math.floor(mins / 60) + 1);
+    } else if (mins >= 7 * 60) {
+      sh = Math.min(23, Math.floor(mins / 60) + 1);
       eh = sh + 2;
       if (eh > 24) { target.setDate(target.getDate() + 1); sh = 9; eh = 12; }
     }
