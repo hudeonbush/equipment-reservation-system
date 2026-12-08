@@ -75,7 +75,7 @@
         lines += '<div class="tt-half" style="top:' + (((half - H0 * 60) / SPAN) * 100) + '%"></div>';
       }
       var slots = "";
-      if (opts.onSlotClick) {
+      if (opts.onSlotClick || opts.onSlotRange) {
         for (var m = H0 * 60; m < H1 * 60; m += STEP) {
           var sh = Math.floor(m / 60), sm = m % 60;
           var slotStart = new Date(d.getFullYear(), d.getMonth(), d.getDate(), sh, sm, 0);
@@ -162,14 +162,72 @@
         });
       });
     }
-    if (opts.onSlotClick) {
+    if (opts.onSlotClick || opts.onSlotRange) {
+      var drag = null, dragEndedAt = 0;
+
+      function clearSel() {
+        el.querySelectorAll(".tt-slot.sel").forEach(function (x) { x.classList.remove("sel"); });
+      }
+
+      function paint(day, a, b) {
+        el.querySelectorAll('.tt-slot[data-day="' + day + '"]').forEach(function (x) {
+          var m = Number(x.getAttribute("data-minute"));
+          x.classList.toggle("sel", m >= a && m < b && !x.classList.contains("past"));
+        });
+      }
+
+      function emit(day, a, b) {
+        if (opts.onSlotRange) opts.onSlotRange(day, a, b);
+        else if (opts.onSlotClick) opts.onSlotClick(day, a);
+      }
+
       el.querySelectorAll(".tt-slot:not(.past)").forEach(function (s) {
-        s.addEventListener("click", function () {
-          el.querySelectorAll(".tt-slot.sel").forEach(function (x) { x.classList.remove("sel"); });
+        s.addEventListener("pointerdown", function (ev) {
+          if (ev.pointerType === "touch" || ev.button !== 0) return;
+          ev.preventDefault();
+          var day = s.getAttribute("data-day");
+          var minute = Number(s.getAttribute("data-minute"));
+          drag = { day: day, anchor: minute, current: minute, moved: false };
+          clearSel();
           s.classList.add("sel");
-          opts.onSlotClick(s.getAttribute("data-day"), Number(s.getAttribute("data-minute")));
+
+          function onMove(e) {
+            if (!drag) return;
+            var t = document.elementFromPoint(e.clientX, e.clientY);
+            var slot = t && t.closest ? t.closest(".tt-slot") : null;
+            if (!slot || slot.getAttribute("data-day") !== drag.day || slot.classList.contains("past")) return;
+            var m = Number(slot.getAttribute("data-minute"));
+            drag.current = m;
+            drag.moved = m !== drag.anchor;
+            paint(drag.day, Math.min(drag.anchor, m), Math.max(drag.anchor, m) + STEP);
+          }
+
+          function onUp() {
+            document.removeEventListener("pointermove", onMove);
+            document.removeEventListener("pointerup", onUp);
+            if (!drag) return;
+            var a = Math.min(drag.anchor, drag.current);
+            var b = Math.max(drag.anchor, drag.current) + STEP;
+            if (!drag.moved) emit(drag.day, a, a + STEP);
+            else emit(drag.day, a, b);
+            dragEndedAt = Date.now();
+            drag = null;
+          }
+
+          document.addEventListener("pointermove", onMove);
+          document.addEventListener("pointerup", onUp);
+        });
+
+        s.addEventListener("click", function () {
+          if (Date.now() - dragEndedAt < 300) return;
+          var day = s.getAttribute("data-day");
+          var minute = Number(s.getAttribute("data-minute"));
+          clearSel();
+          s.classList.add("sel");
+          emit(day, minute, minute + STEP);
         });
       });
+
     }
     if (opts.onClick) {
       el.querySelectorAll(".tt-block").forEach(function (b) {

@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title data-i18n="title.admin">管理后台 · 实验设备预约系统</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-  <link rel="stylesheet" href="/css/style.css?v=20261206c" />
-  <link rel="stylesheet" href="/css/timetable.css?v=20261205k" />
+  <link rel="stylesheet" href="/css/style.css?v=20261208a" />
+  <link rel="stylesheet" href="/css/timetable.css?v=20261208a" />
 </head>
 <body>
   <!-- 管理员独立登录闸门：未登录只显示此登录框，预约人前台看不到任何管理员入口 -->
@@ -53,7 +53,7 @@
 
   <div class="wrap">
     <div class="page-title" data-i18n="admin.title">管理后台</div>
-    <div class="sub" data-i18n="admin.sub">设备管理 · 预约审批 · 账号管理 · 数据看板</div>
+    <div class="sub" data-i18n="admin.sub">设备管理 · 预约审批 · 账号管理 · 数据看板 · 统计分析</div>
 
     <div class="grid cards" style="margin-bottom:20px">
       <div class="card"><div class="k" data-i18n="stat.equip">设备总数</div><div class="v" id="stEquip">-</div></div>
@@ -71,6 +71,7 @@
       <div class="tab" data-p="users" onclick="switchPanel('users')" data-i18n="tab.users">账号管理</div>
       <div class="tab" data-p="notice" onclick="switchPanel('notice')" data-i18n="tab.notice">通知公告</div>
       <div class="tab" data-p="board" onclick="switchPanel('board')" data-i18n="tab.board">数据看板</div>
+      <div class="tab" data-p="report" onclick="switchPanel('report')" data-i18n="tab.report">统计分析</div>
     </div>
 
     <!-- 设备管理 -->
@@ -175,7 +176,7 @@
       <div class="reg-entry">
         <div class="reg-entry-main">
           <div class="reg-entry-title" data-i18n="admin.regTitle">新用户注册入口</div>
-          <div class="reg-entry-hint" data-i18n="admin.regHint">把这个地址发给需要预约的师生，他们自助注册：校内用户注册后立即可预约；校外用户注册后需在此审批激活。</div>
+          <div class="reg-entry-hint" data-i18n="admin.regHint">把这个地址发给需要预约的师生，他们自助注册：校内、校外用户注册后均需在此审核激活。</div>
           <div class="reg-entry-row">
             <input class="reg-url" id="regUrl" readonly />
             <button class="btn sm" type="button" onclick="copyRegUrl()" data-i18n="admin.regCopy">复制链接</button>
@@ -203,7 +204,7 @@
           <option value="cancelled" data-i18n="user_status.cancelled">已注销</option>
         </select>
         <div class="spacer"></div>
-        <span class="mini-hint" data-i18n="users.hint">校外用户注册后需在此审核激活</span>
+        <span class="mini-hint" data-i18n="users.hint">校内、校外用户注册后均需在此审核激活</span>
       </div>
       <table>
         <thead><tr>
@@ -237,6 +238,42 @@
         <thead><tr><th data-i18n="col.equipment">设备</th><th data-i18n="col.reserver">预约人</th><th data-i18n="col.type">类型</th><th data-i18n="board.colTime">时间</th><th data-i18n="col.status">状态</th></tr></thead>
         <tbody id="recentBody"></tbody>
       </table>
+    </div>
+
+    <!-- 统计分析 -->
+    <div class="panel" id="p-report">
+      <div class="toolbar report-toolbar">
+        <label class="report-field"><span data-i18n="report.start">开始日期</span><input type="date" id="rpStart" /></label>
+        <label class="report-field"><span data-i18n="report.end">结束日期</span><input type="date" id="rpEnd" /></label>
+        <label class="report-field"><span data-i18n="report.equipment">设备</span><select id="rpEquip"><option value="" data-i18n="report.allEquip">全部设备</option></select></label>
+        <label class="report-field"><span data-i18n="report.type">用户类型</span><select id="rpType"><option value="" data-i18n="report.allType">全部类型</option><option value="internal" data-i18n="user_type.internal">校内用户</option><option value="external" data-i18n="user_type.external">校外用户</option></select></label>
+        <label class="report-field"><span data-i18n="report.supervisor">导师/课题组</span><input id="rpSupervisor" data-i18n-ph="report.supervisorPh" placeholder="输入姓名可筛选" /></label>
+        <button class="btn primary" onclick="loadReport()" data-i18n="report.query">查询</button>
+        <button class="btn ghost" onclick="resetReport()" data-i18n="report.reset">重置</button>
+      </div>
+      <div class="report-hint" data-i18n="report.hint">按预约开始日期统计。计划包含未取消、未驳回的预约；执行包含已签到、使用中和已完成。</div>
+      <div class="grid cards report-summary" id="reportSummary"></div>
+
+      <div class="report-block">
+        <div class="page-title" data-i18n="report.byEquip">按设备统计</div>
+        <table><thead><tr><th data-i18n="report.colName">设备</th><th data-i18n="report.colPlanned">计划数</th><th data-i18n="report.colExecuted">执行数</th><th data-i18n="report.colRate">执行率</th><th data-i18n="report.colPHours">计划时长(h)</th><th data-i18n="report.colEHours">执行时长(h)</th></tr></thead><tbody id="reportEquipBody"></tbody></table>
+      </div>
+      <div class="report-block">
+        <div class="page-title" data-i18n="report.byType">按校内/校外统计</div>
+        <table><thead><tr><th data-i18n="report.colType">类型</th><th data-i18n="report.colPlanned">计划数</th><th data-i18n="report.colExecuted">执行数</th><th data-i18n="report.colRate">执行率</th><th data-i18n="report.colPHours">计划时长(h)</th><th data-i18n="report.colEHours">执行时长(h)</th></tr></thead><tbody id="reportTypeBody"></tbody></table>
+      </div>
+      <div class="report-block">
+        <div class="page-title" data-i18n="report.byUser">按人员统计</div>
+        <table><thead><tr><th data-i18n="report.colPerson">人员</th><th data-i18n="report.colPlanned">计划数</th><th data-i18n="report.colExecuted">执行数</th><th data-i18n="report.colRate">执行率</th><th data-i18n="report.colPHours">计划时长(h)</th><th data-i18n="report.colEHours">执行时长(h)</th></tr></thead><tbody id="reportUserBody"></tbody></table>
+      </div>
+      <div class="report-block">
+        <div class="page-title" data-i18n="report.bySupervisor">按导师/课题组统计</div>
+        <table><thead><tr><th data-i18n="report.colSupervisor">导师/课题组</th><th data-i18n="report.colPlanned">计划数</th><th data-i18n="report.colExecuted">执行数</th><th data-i18n="report.colRate">执行率</th><th data-i18n="report.colPHours">计划时长(h)</th><th data-i18n="report.colEHours">执行时长(h)</th></tr></thead><tbody id="reportSupervisorBody"></tbody></table>
+      </div>
+      <div class="report-block">
+        <div class="page-title" data-i18n="report.byDate">按日期统计</div>
+        <table><thead><tr><th data-i18n="report.colDate">日期</th><th data-i18n="report.colPlanned">计划数</th><th data-i18n="report.colExecuted">执行数</th><th data-i18n="report.colRate">执行率</th><th data-i18n="report.colPHours">计划时长(h)</th><th data-i18n="report.colEHours">执行时长(h)</th></tr></thead><tbody id="reportDateBody"></tbody></table>
+      </div>
     </div>
   </div>
 
@@ -376,11 +413,11 @@
 
   </div><!-- /adminDash -->
 
-  <script src="/js/i18n.js?v=20261205k"></script>
-  <script src="/js/common.js?v=20261205k"></script>
-  <script src="/js/privacy-notice.js?v=20261206c"></script>
-  <script src="/js/timetable.js?v=20261205k"></script>
-  <script src="/js/admin.js?v=20261205k"></script>
+  <script src="/js/i18n.js?v=20261208a"></script>
+  <script src="/js/common.js?v=20261208a"></script>
+  <script src="/js/privacy-notice.js?v=20261208a"></script>
+  <script src="/js/timetable.js?v=20261208a"></script>
+  <script src="/js/admin.js?v=20261208a"></script>
 </body>
 </html>
 

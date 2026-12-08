@@ -420,21 +420,28 @@ function renderResSchedule() {
   if (!box || !resScheduleWeek) return;
   hint.textContent = t("schedule.hint", { n: resScheduleRows.length }) + t("schedule.clickHint");
   box.innerHTML = `<div id="ttResBox" class="tt-wrap" style="--tt-h:460px"></div>`;
+  function fillResSlot(day, startMinutes, endMinutes) {
+    const st = new Date(day + "T00:00:00");
+    st.setMinutes(startMinutes, 0, 0);
+    const en = new Date(day + "T00:00:00");
+    en.setMinutes(endMinutes, 0, 0);
+    document.getElementById("resStart").value = localInput(st);
+    document.getElementById("resEnd").value = localInput(en);
+    document.querySelectorAll("#quickDates .quick-date").forEach((b) => b.classList.remove("on"));
+    const msg = document.getElementById("resMsg");
+    msg.className = "msg ok";
+    msg.textContent = t("schedule.slotPicked", {
+      s: localInput(st).replace("T", " "),
+      e: localInput(en).replace("T", " "),
+    });
+  }
+
   Timetable.render(document.getElementById("ttResBox"), resScheduleRows, {
     mode: "user",
     weekStart: resScheduleWeek,
     onWeekNav(week) { resScheduleWeek = week; renderResSchedule(); },
-    onSlotClick(day, minutes) {
-      const st = new Date(day + "T00:00:00");
-      st.setMinutes(minutes, 0, 0);
-      const en = new Date(st.getTime() + 30 * 60 * 1000);
-      document.getElementById("resStart").value = localInput(st);
-      document.getElementById("resEnd").value = localInput(en);
-      document.querySelectorAll("#quickDates .quick-date").forEach((b) => b.classList.remove("on"));
-      const msg = document.getElementById("resMsg");
-      msg.className = "msg ok";
-      msg.textContent = t("schedule.slotPicked", { s: localInput(st).replace("T", " "), e: localInput(en).replace("T", " ") });
-    },
+    onSlotClick(day, minutes) { fillResSlot(day, minutes, minutes + 30); },
+    onSlotRange(day, startMinutes, endMinutes) { fillResSlot(day, startMinutes, endMinutes); },
   });
 }
 

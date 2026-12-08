@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title data-i18n="title.login">实验设备预约系统 · 登录</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-  <link rel="stylesheet" href="/css/style.css?v=20261206c" />
+  <link rel="stylesheet" href="/css/style.css?v=20261208a" />
 </head>
 <body>
   <div class="lang-fixed">
@@ -82,7 +82,7 @@
             <div class="seg-item active" data-t="internal" onclick="pickRegType('internal')" data-i18n="auth.internal">校内用户</div>
             <div class="seg-item" data-t="external" onclick="pickRegType('external')" data-i18n="auth.external">校外用户</div>
           </div>
-          <div class="mini-hint" id="regTypeHint" data-i18n="auth.hintInternal">校内用户注册后即可预约；校外用户需管理员审核激活后预约</div>
+          <div class="mini-hint" id="regTypeHint" data-i18n="auth.hintInternal">校内、校外用户注册后均需管理员审核，激活后即可预约</div>
         </div>
         <div class="field">
           <label data-i18n="auth.usernameReq">用户名 *</label>
@@ -167,9 +167,9 @@
     </div>
   </div>
 
-  <script src="/js/i18n.js?v=20261204i"></script>
-  <script src="/js/common.js?v=20261204i"></script>
-  <script src="/js/privacy-notice.js?v=20261206c"></script>
+  <script src="/js/i18n.js?v=20261208a"></script>
+  <script src="/js/common.js?v=20261208a"></script>
+  <script src="/js/privacy-notice.js?v=20261208a"></script>
   <script>
     let loginRole = "user";
     let privacyVersion = "";

@@ -427,7 +427,7 @@ def register(body: RegisterIn, request: Request):
     账号安全口径（按要求取消短信/邮箱验证码）：
       - 密保提问：注册时必填，作为找回密码的凭证；
       - 唯一 IP 频控：同一 IP 注册数量达上限即拒绝，防止批量注册；
-      - 校内用户（internal）：注册即生效；校外用户（external）：需管理员审核激活。
+      - 校内用户与校外用户注册后都进入待审核，管理员激活后才能预约。
     """
     # 隐私同意是注册的前置条件；即使请求体缺省这两个字段也必须拦下
     if not body.privacy_consent:
@@ -447,7 +447,7 @@ def register(body: RegisterIn, request: Request):
             status_code=429,
             detail=f"该网络已注册过账号（同一 IP 上限 {IP_REG_LIMIT} 个），不能重复注册，请联系管理员")
     is_external = body.user_type == "external"
-    status = "pending" if is_external else "active"
+    status = "pending"
     uid = db.create_user(
         body.username, body.password, body.real_name, body.phone,
         user_type=body.user_type, status=status, email=body.email,
@@ -460,10 +460,7 @@ def register(body: RegisterIn, request: Request):
         privacy_consent_at=db.now_str(),
         privacy_consent_version=body.privacy_version,
     )
-    msg = (
-        "注册成功，请等待管理员审核激活后预约"
-        if is_external else "注册成功，请登录"
-    )
+    msg = "注册成功，请等待管理员审核激活后预约"
     return {"ok": True, "user_id": uid, "message": msg, "status": status}
 
 
@@ -1239,6 +1236,14 @@ def checkout(rid: int, user: dict = Depends(get_current_user)):
 
 
 # ----------------------------- 统计看板 -----------------------------
+@app.get("/api/report")
+def report(start: str = "", end: str = "", equipment_id: int = 0,
+           user_type: str = "", supervisor: str = "",
+           admin: dict = Depends(require_admin)):
+    """预约统计：按设备、校内/校外、人员、导师、日期汇总计划与执行。"""
+    return db.report_data(start=start, end=end, equipment_id=equipment_id,
+                          user_type=user_type, supervisor=supervisor)
+
 @app.get("/api/stats")
 def stats(admin: dict = Depends(require_admin)):
     return {

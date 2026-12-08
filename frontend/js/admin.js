@@ -62,6 +62,7 @@ function switchPanel(p) {
   document.querySelectorAll(".tabs .tab").forEach((tb) => tb.classList.toggle("active", tb.dataset.p === p));
   document.querySelectorAll(".panel").forEach((el) => el.classList.toggle("active", el.id === "p-" + p));
   if (p === "board") loadStats(true);
+  if (p === "report") initReport();
   if (p === "approve") loadReservations();
   if (p === "users") { fillRegEntry(); loadUsers(); }
   if (p === "repairs") loadRepairs();
@@ -713,6 +714,107 @@ function renderBoard(s) {
     <td>${userTypeTag(r.user_type)}</td>
     <td>${esc(r.checkin_at || "-")}</td>
     <td>${esc(r.start_time)} ~ ${esc(r.end_time)}</td></tr>`).join("");
+}
+
+// ---------- 统计分析 ----------
+let reportReady = false;
+
+function reportYmd(d) {
+  const pad = (n) => (n < 10 ? "0" : "") + n;
+  return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+}
+
+function setDefaultReportDates() {
+  const now = new Date();
+  const first = new Date(now.getFullYear(), now.getMonth(), 1);
+  const later = new Date(now.getTime() + 30 * 86400000);
+  const start = document.getElementById("rpStart");
+  const end = document.getElementById("rpEnd");
+  if (start && !start.value) start.value = reportYmd(first);
+  if (end && !end.value) end.value = reportYmd(later);
+}
+
+async function initReport() {
+  setDefaultReportDates();
+  const sel = document.getElementById("rpEquip");
+  if (!reportReady) {
+    try {
+      const eqs = await api("/api/equipment");
+      const keep = sel.value;
+      sel.innerHTML = `<option value="">${t("report.allEquip")}</option>` +
+        (eqs || []).map((e) => `<option value="${e.id}">${esc(tData("name", e.name))}</option>`).join("");
+      sel.value = keep;
+    } catch (e) { /* 设备列表失败不阻塞统计 */ }
+    reportReady = true;
+  }
+  loadReport();
+}
+
+async function loadReport() {
+  setDefaultReportDates();
+  const qs = new URLSearchParams({
+    start: document.getElementById("rpStart").value || "",
+    end: document.getElementById("rpEnd").value || "",
+    equipment_id: document.getElementById("rpEquip").value || "0",
+    user_type: document.getElementById("rpType").value || "",
+    supervisor: document.getElementById("rpSupervisor").value.trim(),
+  });
+  try {
+    const d = await api("/api/report?" + qs.toString());
+    renderReport(d);
+  } catch (e) {
+    const box = document.getElementById("reportSummary");
+    if (box) box.innerHTML = `<div class="empty" style="grid-column:1/-1">${t("err.requestFailed")}</div>`;
+  }
+}
+
+function resetReport() {
+  document.getElementById("rpStart").value = "";
+  document.getElementById("rpEnd").value = "";
+  document.getElementById("rpEquip").value = "";
+  document.getElementById("rpType").value = "";
+  document.getElementById("rpSupervisor").value = "";
+  setDefaultReportDates();
+  loadReport();
+}
+
+function reportTypeLabel(k) {
+  if (k === "internal" || k === "external") {
+    const v = t("user_type." + k);
+    if (v && v !== "user_type." + k) return v;
+  }
+  return k === "internal" ? "校内" : k === "external" ? "校外" : (k || "-");
+}
+
+function reportTable(rows, labelFn) {
+  if (!rows || !rows.length) {
+    return `<tr><td colspan="6" class="empty">${t("report.empty")}</td></tr>`;
+  }
+  return rows.map((r) => `<tr>
+    <td>${esc(labelFn ? labelFn(r) : r.label)}</td>
+    <td>${r.planned || 0}</td>
+    <td>${r.executed || 0}</td>
+    <td>${(r.rate || 0).toFixed(1)}%</td>
+    <td>${(r.planned_hours || 0).toFixed(1)}</td>
+    <td>${(r.executed_hours || 0).toFixed(1)}</td>
+  </tr>`).join("");
+}
+
+function renderReport(d) {
+  const s = d.summary || {};
+  document.getElementById("reportSummary").innerHTML = [
+    [t("report.planned"), s.planned || 0, t("report.countUnit")],
+    [t("report.executed"), s.executed || 0, t("report.countUnit")],
+    [t("report.rate"), (s.rate || 0).toFixed(1) + "%", ""],
+    [t("report.people"), s.people || 0, t("report.personUnit")],
+    [t("report.hours"), (s.executed_hours || 0).toFixed(1), t("report.hourUnit")],
+  ].map(([k, v, sub]) => `<div class="card"><div class="k">${esc(k)}</div><div class="v">${esc(String(v))}</div>${sub ? `<div class="sub">${esc(sub)}</div>` : ""}</div>`).join("");
+
+  document.getElementById("reportEquipBody").innerHTML = reportTable(d.by_equipment);
+  document.getElementById("reportTypeBody").innerHTML = reportTable(d.by_user_type, (r) => reportTypeLabel(r.key));
+  document.getElementById("reportUserBody").innerHTML = reportTable(d.by_user);
+  document.getElementById("reportSupervisorBody").innerHTML = reportTable(d.by_supervisor);
+  document.getElementById("reportDateBody").innerHTML = reportTable(d.by_date);
 }
 
 // 语言切换后重刷全部面板，避免残留旧语言

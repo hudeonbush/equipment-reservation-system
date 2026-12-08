@@ -779,6 +779,142 @@ def equipment_usage_history(eid: int, limit: int = 10) -> list:
         return [dict(r) for r in c.execute(stmt).mappings().all()]
 
 
+def report_data(start: str = "", end: str = "", equipment_id: int = 0,
+                user_type: str = "", supervisor: str = "") -> dict:
+    """预约统计：按设备、校内/校外、人员、导师、日期汇总计划与实际执行。
+
+    计划：未取消、未驳回的预约；执行：已签到或状态为使用中/已完成。
+    时长单位小时，执行时长优先按签到/签退计算，缺少签退时按预约时段估算。
+    """
+    from collections import defaultdict
+
+    conds = []
+    if start:
+        conds.append(reservations.c.start_time >= (start.replace("T", " ")[:10] + " 00:00"))
+    if end:
+        conds.append(reservations.c.start_time <= (end.replace("T", " ")[:10] + " 23:59"))
+    if equipment_id:
+        conds.append(reservations.c.equipment_id == int(equipment_id))
+    if user_type:
+        conds.append(users.c.user_type == user_type)
+    if supervisor:
+        conds.append(users.c.supervisor.like("%" + supervisor.strip() + "%"))
+    stmt = (
+        select(
+            reservations.c.id, reservations.c.start_time, reservations.c.end_time,
+            reservations.c.status, reservations.c.equipment_id, reservations.c.equipment_name,
+            reservations.c.user_id, reservations.c.checkin_at, reservations.c.checkout_at,
+            reservations.c.created_at,
+            users.c.real_name.label("user_name"), users.c.username,
+            users.c.user_type, users.c.department, users.c.supervisor,
+            users.c.student_id,
+        )
+        .select_from(reservations.join(users, users.c.id == reservations.c.user_id))
+        .where(and_(*conds))
+        .order_by(reservations.c.start_time.asc())
+    )
+    with app_engine.connect() as c:
+        rows = [dict(r) for r in c.execute(stmt).mappings().all()]
+
+    def _minutes(a: str, b: str) -> int:
+        try:
+            x = datetime.strptime(str(a)[:16].replace("T", " "), "%Y-%m-%d %H:%M")
+            y = datetime.strptime(str(b)[:16].replace("T", " "), "%Y-%m-%d %H:%M")
+            return max(0, int((y - x).total_seconds() // 60))
+        except Exception:
+            return 0
+
+    def _planned(row) -> bool:
+        return row["status"] not in ("cancelled", "rejected")
+
+    def _executed(row) -> bool:
+        return bool(row.get("checkin_at")) or row["status"] in ("in_use", "used")
+
+    def _exec_minutes(row) -> int:
+        if not _executed(row):
+            return 0
+        if row.get("checkin_at"):
+            return _minutes(row["checkin_at"], row.get("checkout_at") or now_str())
+        return _minutes(row["start_time"], row["end_time"])
+
+    def _new(label, key="", extra=None):
+        d = {"key": key, "label": label, "planned": 0, "executed": 0,
+             "completed": 0, "planned_hours": 0.0, "executed_hours": 0.0,
+             "people": 0, "_uids": set()}
+        if extra:
+            d.update(extra)
+        return d
+
+    def _add(d, row):
+        if _planned(row):
+            d["planned"] += 1
+            d["planned_hours"] += _minutes(row["start_time"], row["end_time"]) / 60.0
+        if _executed(row):
+            d["executed"] += 1
+            d["executed_hours"] += _exec_minutes(row) / 60.0
+        if row["status"] == "used":
+            d["completed"] += 1
+        d["_uids"].add(row["user_id"])
+
+    summary = _new("全部")
+    by_equip = {}
+    by_type = {}
+    by_user = {}
+    by_super = {}
+    by_date = {}
+    for row in rows:
+        _add(summary, row)
+        eid = str(row["equipment_id"])
+        if eid not in by_equip:
+            by_equip[eid] = _new(row.get("equipment_name") or ("设备 #" + eid), eid)
+        _add(by_equip[eid], row)
+
+        typ = row.get("user_type") or "unknown"
+        if typ not in by_type:
+            by_type[typ] = _new(typ, typ)
+        _add(by_type[typ], row)
+
+        uid = str(row["user_id"])
+        if uid not in by_user:
+            by_user[uid] = _new(row.get("user_name") or row.get("username") or ("用户 #" + uid), uid,
+                                {"username": row.get("username") or "", "user_type": row.get("user_type") or ""})
+        _add(by_user[uid], row)
+
+        sup = (row.get("supervisor") or "").strip() or "__none__"
+        if sup not in by_super:
+            by_super[sup] = _new("未填写" if sup == "__none__" else sup, sup)
+        _add(by_super[sup], row)
+
+        day = (row["start_time"] or "")[:10]
+        if day not in by_date:
+            by_date[day] = _new(day, day)
+        _add(by_date[day], row)
+
+    def _dump(d):
+        planned = d["planned"]
+        return {
+            "key": d["key"], "label": d["label"], "planned": planned,
+            "executed": d["executed"], "completed": d["completed"],
+            "rate": round((d["executed"] / planned * 100.0), 1) if planned else 0.0,
+            "planned_hours": round(d["planned_hours"], 1),
+            "executed_hours": round(d["executed_hours"], 1),
+            "people": len(d["_uids"]),
+            "username": d.get("username", ""),
+            "user_type": d.get("user_type", ""),
+        }
+
+    summary["planned_hours"] = round(summary["planned_hours"], 1)
+    summary["executed_hours"] = round(summary["executed_hours"], 1)
+    return {
+        "summary": _dump(summary),
+        "by_equipment": sorted([_dump(v) for v in by_equip.values()], key=lambda x: (-x["planned"], x["label"])),
+        "by_user_type": sorted([_dump(v) for v in by_type.values()], key=lambda x: x["key"]),
+        "by_user": sorted([_dump(v) for v in by_user.values()], key=lambda x: (-x["planned"], x["label"])),
+        "by_supervisor": sorted([_dump(v) for v in by_super.values()], key=lambda x: (-x["planned"], x["label"])),
+        "by_date": sorted([_dump(v) for v in by_date.values()], key=lambda x: x["key"]),
+        "total_rows": len(rows),
+    }
+
 def equipment_stats(eid: int) -> dict:
     """设备使用统计（借鉴湖大平台详情页的「使用者 / 机时次数 / 总时长 / 收藏者」）。"""
     done = ["approved", "in_use", "used"]
